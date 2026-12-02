@@ -30,6 +30,17 @@ jobs:
       if: matrix.cmake_generator == 'Ninja'
       uses: seanmiddleditch/gha-setup-ninja@master
 
+    - name: Set up ccache for macOS Ninja
+      if: matrix.os == 'macos-15' && matrix.cmake_generator == 'Ninja'
+      uses: hendrikmuhs/ccache-action@v1
+      with:
+        key: macos-ninja-universal
+        max-size: 2G
+
+    - name: Configure ccache compiler detection
+      if: matrix.os == 'macos-15' && matrix.cmake_generator == 'Ninja'
+      run: ccache --set-config=compiler_check=content
+
     - name: Set up MSVC compiler
       if: runner.os == 'Windows'
       uses: ilammy/msvc-dev-cmd@v1
@@ -37,8 +48,16 @@ jobs:
         arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 
     - name: Configure CMake with ${{ matrix.cmake_generator }}
-      if: matrix.cmake_generator != 'default'
+      if: matrix.cmake_generator != 'default' && !(matrix.os == 'macos-15' && matrix.cmake_generator == 'Ninja')
       run: cmake -G ${{ matrix.cmake_generator }} -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+
+    - name: Configure macOS with Ninja and ccache
+      if: matrix.os == 'macos-15' && matrix.cmake_generator == 'Ninja'
+      run: >
+        cmake -G Ninja -B ${{github.workspace}}/build
+        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+        -DCMAKE_C_COMPILER_LAUNCHER=ccache
+        -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
     - name: Configure CMake with default generator
       if: matrix.cmake_generator == 'default'

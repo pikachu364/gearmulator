@@ -48,7 +48,7 @@ jobs:
         arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 
     - name: Configure CMake with ${{ matrix.cmake_generator }}
-      if: matrix.cmake_generator != 'default' && !(matrix.os == 'macos-15' && matrix.cmake_generator == 'Ninja')
+      if: matrix.cmake_generator != 'default' && matrix.os != 'macos-15'
       run: cmake -G ${{ matrix.cmake_generator }} -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
     - name: Configure macOS with Ninja and ccache

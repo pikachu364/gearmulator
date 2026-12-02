@@ -28,15 +28,36 @@ jobs:
       with:
         submodules: "recursive"
 
+    - name: Set up ccache for macOS
+      if: matrix.os == 'macos-15'
+      uses: hendrikmuhs/ccache-action@v1
+      with:
+        key: macos-ninja-universal
+        max-size: 2G
+
+    - name: Configure ccache compiler detection
+      if: matrix.os == 'macos-15'
+      run: ccache --set-config=compiler_check=content
+
     - name: Set up MSVC compiler
       if: matrix.os == 'windows-2022'
       uses: ilammy/msvc-dev-cmd@v1
 
     - name: Configure CMake
+      if: matrix.os != 'macos-15'
       run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
+    - name: Configure macOS with Ninja and ccache
+      if: matrix.os == 'macos-15'
+      run: cmake --preset github-macOS-Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+
     - name: Build
+      if: matrix.os != 'macos-15'
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 3
+
+    - name: Build macOS
+      if: matrix.os == 'macos-15'
+      run: cmake --build --preset github-macOS-Ninja --parallel 3
 
     - name: Pack
       working-directory: ${{github.workspace}}/build

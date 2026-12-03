@@ -23,10 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One Ninja build per supported runner. The former default/Ninja matrix
-        # duplicated the same platform builds.
         os: [ubuntu-latest, macos-15, windows-2022, windows-11-arm]
-    name: ${{ matrix.os }} (Ninja)
+        cmake_generator: [default, Ninja]
+    name: ${{ matrix.os }} (${{ matrix.cmake_generator }})
     steps:
     - name: Install Linux dependencies
       if: matrix.os == 'ubuntu-latest'
@@ -37,9 +36,22 @@ jobs:
         submodules: recursive
 
     - name: Set up Ninja
+      if: matrix.cmake_generator == 'Ninja'
       uses: seanmiddleditch/gha-setup-ninja@master
 
+    # The Visual Studio generator does not support CMAKE_<LANG>_COMPILER_LAUNCHER.
+    # Cache its build directory instead so MSBuild can reuse unchanged outputs.
+    - name: Cache Visual Studio build directory
+      if: matrix.cmake_generator == 'default' && runner.os == 'Windows'
+      uses: actions/cache@v4
+      with:
+        path: ${{ github.workspace }}/build
+        key: cmake-msvc-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json') }}-${{ github.sha }}
+        restore-keys: |
+          cmake-msvc-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json') }}-
+
     - name: Set up compiler cache
+      if: matrix.cmake_generator == 'Ninja' || runner.os != 'Windows'
       uses: mozilla-actions/sccache-action@v0.0.11
 
     - name: Set up MSVC compiler
@@ -58,11 +70,35 @@ jobs:
         fi
 
     - name: Configure CMake with Ninja and sccache
+      if: matrix.cmake_generator == 'Ninja'
       run: >
         cmake -G Ninja -B ${{github.workspace}}/build
         -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
         -DCMAKE_C_COMPILER_LAUNCHER=sccache
         -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+
+    - name: Configure CMake with default generator (Linux)
+      if: matrix.cmake_generator == 'default' && runner.os == 'Linux'
+      run: >
+        cmake -B ${{github.workspace}}/build
+        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+        -DCMAKE_C_COMPILER_LAUNCHER=sccache
+        -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+
+    - name: Configure CMake with default generator (macOS Xcode)
+      if: matrix.cmake_generator == 'default' && runner.os == 'macOS'
+      run: >
+        cmake -B ${{github.workspace}}/build
+        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+        -DCMAKE_XCODE_ATTRIBUTE_C_COMPILER_LAUNCHER=sccache
+        -DCMAKE_XCODE_ATTRIBUTE_CXX_COMPILER_LAUNCHER=sccache
+        -DCMAKE_XCODE_ATTRIBUTE_CLANG_ENABLE_MODULES=NO
+        -DCMAKE_XCODE_ATTRIBUTE_COMPILER_INDEX_STORE_ENABLE=NO
+        -DCMAKE_XCODE_ATTRIBUTE_CLANG_USE_RESPONSE_FILE=NO
+
+    - name: Configure CMake with default generator (Windows Visual Studio)
+      if: matrix.cmake_generator == 'default' && runner.os == 'Windows'
+      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
     # MSVC PDB access can fail when multiple compiler processes write the same PDB.
     - name: Build (Windows)
@@ -74,6 +110,7 @@ jobs:
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 3
 
     - name: Show compiler cache statistics
+      if: matrix.cmake_generator == 'Ninja' || runner.os != 'Windows'
       shell: bash
       run: ${SCCACHE_PATH} --show-stats
 

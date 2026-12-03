@@ -40,7 +40,7 @@ jobs:
       uses: seanmiddleditch/gha-setup-ninja@master
 
     # The Visual Studio generator does not support CMAKE_<LANG>_COMPILER_LAUNCHER.
-    # Cache its build directory instead so MSBuild can reuse unchanged outputs.
+    # Cache Windows build directories instead of using sccache.
     - name: Cache Visual Studio build directory
       if: matrix.cmake_generator == 'default' && runner.os == 'Windows'
       uses: actions/cache@v4
@@ -50,8 +50,17 @@ jobs:
         restore-keys: |
           cmake-msvc-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json') }}-
 
+    - name: Cache Windows Ninja build directory
+      if: matrix.cmake_generator == 'Ninja' && runner.os == 'Windows'
+      uses: actions/cache@v4
+      with:
+        path: ${{ github.workspace }}/build
+        key: cmake-ninja-windows-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json') }}-${{ github.sha }}
+        restore-keys: |
+          cmake-ninja-windows-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json') }}-
+
     - name: Set up compiler cache
-      if: matrix.cmake_generator == 'Ninja' || runner.os != 'Windows'
+      if: runner.os != 'Windows'
       uses: mozilla-actions/sccache-action@v0.0.11
 
     - name: Set up MSVC compiler
@@ -69,13 +78,17 @@ jobs:
           echo "::add-matcher::.github/problem-matchers/gcc.json"
         fi
 
-    - name: Configure CMake with Ninja and sccache
-      if: matrix.cmake_generator == 'Ninja'
+    - name: Configure CMake with Ninja and sccache (Linux/macOS)
+      if: matrix.cmake_generator == 'Ninja' && runner.os != 'Windows'
       run: >
         cmake -G Ninja -B ${{github.workspace}}/build
         -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
         -DCMAKE_C_COMPILER_LAUNCHER=sccache
         -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+
+    - name: Configure CMake with Ninja (Windows)
+      if: matrix.cmake_generator == 'Ninja' && runner.os == 'Windows'
+      run: cmake -G Ninja -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
     - name: Configure CMake with default generator (Linux)
       if: matrix.cmake_generator == 'default' && runner.os == 'Linux'
@@ -110,7 +123,7 @@ jobs:
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 3
 
     - name: Show compiler cache statistics
-      if: matrix.cmake_generator == 'Ninja' || runner.os != 'Windows'
+      if: runner.os != 'Windows'
       shell: bash
       run: ${SCCACHE_PATH} --show-stats
 

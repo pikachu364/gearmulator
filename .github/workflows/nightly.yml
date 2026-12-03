@@ -10,6 +10,7 @@ permissions:
 
 env:
   BUILD_TYPE: Release
+  SCCACHE_GHA_ENABLED: "true"
 
 jobs:
   build:
@@ -28,16 +29,8 @@ jobs:
       with:
         submodules: "recursive"
 
-    - name: Set up ccache for macOS
-      if: matrix.os == 'macos-15'
-      uses: hendrikmuhs/ccache-action@v1
-      with:
-        key: macos-ninja-universal
-        max-size: 2G
-
-    - name: Configure ccache compiler detection
-      if: matrix.os == 'macos-15'
-      run: ccache --set-config=compiler_check=content
+    - name: Set up compiler cache
+      uses: mozilla-actions/sccache-action@v0.0.11
 
     - name: Set up MSVC compiler
       if: matrix.os == 'windows-2022'
@@ -45,11 +38,11 @@ jobs:
 
     - name: Configure CMake
       if: matrix.os != 'macos-15'
-      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
     - name: Configure macOS with Ninja and ccache
       if: matrix.os == 'macos-15'
-      run: cmake --preset github-macOS-Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+      run: cmake --preset github-macOS-Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
     - name: Build
       if: matrix.os != 'macos-15'
@@ -58,6 +51,10 @@ jobs:
     - name: Build macOS
       if: matrix.os == 'macos-15'
       run: cmake --build --preset github-macOS-Ninja --parallel 3
+
+    - name: Show compiler cache statistics
+      shell: bash
+      run: ${SCCACHE_PATH} --show-stats
 
     - name: Pack
       working-directory: ${{github.workspace}}/build

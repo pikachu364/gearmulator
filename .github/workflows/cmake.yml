@@ -1,45 +1,46 @@
 name: CMake
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Cancel an older run on the same branch when a newer commit is pushed.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 env:
   BUILD_TYPE: Release
+  SCCACHE_GHA_ENABLED: "true"
 
 jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
-      matrix:
-        os: [ ubuntu-latest, macos-15, windows-2022, windows-11-arm ]
-        cmake_generator: [ default, Ninja ]
       fail-fast: false
-    name:  ${{ matrix.os }} build with ${{ matrix.cmake_generator }} cmake generator
+      matrix:
+        # One Ninja build per supported runner. The former default/Ninja matrix
+        # duplicated the same platform builds.
+        os: [ubuntu-latest, macos-15, windows-2022, windows-11-arm]
+    name: ${{ matrix.os }} (Ninja)
     steps:
-    - name: Install X
+    - name: Install Linux dependencies
       if: matrix.os == 'ubuntu-latest'
-      run: sudo apt update && sudo apt install -y libgl1-mesa-dev xorg-dev libasound2-dev libcurl4-openssl-dev libjack-jackd2-dev
+      run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev xorg-dev libasound2-dev libcurl4-openssl-dev libjack-jackd2-dev
 
     - uses: actions/checkout@v4
       with:
-        submodules: "recursive"
+        submodules: recursive
 
-    - name: Setting up Ninja build system
-      if: matrix.cmake_generator == 'Ninja'
+    - name: Set up Ninja
       uses: seanmiddleditch/gha-setup-ninja@master
 
-    - name: Set up ccache for macOS
-      if: matrix.os == 'macos-15'
-      uses: hendrikmuhs/ccache-action@v1
-      with:
-        key: macos-${{ matrix.cmake_generator }}-universal
-        max-size: 2G
-
-    - name: Configure ccache compiler detection
-      if: matrix.os == 'macos-15'
-      run: ccache --set-config=compiler_check=content
+    - name: Set up compiler cache
+      uses: mozilla-actions/sccache-action@v0.0.11
 
     - name: Set up MSVC compiler
       if: runner.os == 'Windows'
@@ -47,33 +48,6 @@ jobs:
       with:
         arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 
-    - name: Configure CMake with ${{ matrix.cmake_generator }}
-      if: matrix.cmake_generator != 'default' && matrix.os != 'macos-15'
-      run: cmake -G ${{ matrix.cmake_generator }} -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-
-    - name: Configure macOS with Ninja and ccache
-      if: matrix.os == 'macos-15' && matrix.cmake_generator == 'Ninja'
-      run: >
-        cmake -G Ninja -B ${{github.workspace}}/build
-        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-        -DCMAKE_C_COMPILER_LAUNCHER=ccache
-        -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-
-    - name: Configure CMake with default generator
-      if: matrix.cmake_generator == 'default' && matrix.os != 'macos-15'
-      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-
-    - name: Configure macOS with Xcode and ccache
-      if: matrix.os == 'macos-15' && matrix.cmake_generator == 'default'
-      run: >
-        cmake -B ${{github.workspace}}/build
-        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-        -DCMAKE_XCODE_ATTRIBUTE_C_COMPILER_LAUNCHER=ccache
-        -DCMAKE_XCODE_ATTRIBUTE_CXX_COMPILER_LAUNCHER=ccache
-        -DCMAKE_XCODE_ATTRIBUTE_COMPILER_INDEX_STORE_ENABLE=NO
-
-    # Turns compiler output into annotations, so a failed build reports the actual error
-    # on the run and through the API instead of just a non-zero exit code.
     - name: Register compiler problem matcher
       shell: bash
       run: |
@@ -83,12 +57,19 @@ jobs:
           echo "::add-matcher::.github/problem-matchers/gcc.json"
         fi
 
+    - name: Configure CMake with Ninja and sccache
+      run: >
+        cmake -G Ninja -B ${{github.workspace}}/build
+        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+        -DCMAKE_C_COMPILER_LAUNCHER=sccache
+        -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+
     - name: Build
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 3
 
-    - name: Show macOS ccache statistics
-      if: matrix.os == 'macos-15'
-      run: ccache --show-stats
+    - name: Show compiler cache statistics
+      shell: bash
+      run: sccache --show-stats
 
     - name: Pack
       working-directory: ${{github.workspace}}/build

@@ -47,8 +47,13 @@ jobs:
       if: matrix.os == 'macos-15'
       run: cmake --preset github-macOS-Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
-    - name: Build
-      if: matrix.os != 'macos-15'
+    # Keep MSVC serial to avoid concurrent writes to a shared PDB.
+    - name: Build (Windows)
+      if: runner.os == 'Windows'
+      run: cmake --build --preset github-${{ runner.os }} --parallel 1
+
+    - name: Build (Linux)
+      if: runner.os == 'Linux'
       run: cmake --build --preset github-${{ runner.os }} --parallel 6
 
     - name: Build macOS

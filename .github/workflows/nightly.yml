@@ -1,9 +1,9 @@
 name: Nightly
 
+# Automatic Nightly runs are disabled to reduce Actions usage.
+# Keep workflow_dispatch for optional manual runs.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 0 * * *'
 
 permissions:
   contents: read

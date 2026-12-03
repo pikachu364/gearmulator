@@ -100,10 +100,10 @@ jobs:
       if: matrix.cmake_generator == 'default' && runner.os == 'Windows'
       run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
-    # MSVC PDB access can fail when multiple compiler processes write the same PDB.
+    # Test parallel 2 for Windows; monitor for MSVC PDB conflicts (C1041).
     - name: Build (Windows)
       if: runner.os == 'Windows'
-      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 1
+      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 2
 
     - name: Build (Linux/macOS)
       if: runner.os != 'Windows'

@@ -12,6 +12,7 @@ permissions:
 
 env:
   BUILD_TYPE: Release
+  SCCACHE_GHA_ENABLED: "true"
 
 jobs:
   build:
@@ -31,15 +32,36 @@ jobs:
       with:
         submodules: "recursive"
 
+    - name: Set up compiler cache
+      uses: mozilla-actions/sccache-action@v0.0.11
+
     - name: Set up MSVC compiler
       if: matrix.os == 'windows-2022'
       uses: ilammy/msvc-dev-cmd@v1
 
     - name: Configure CMake
-      run: cmake --preset github-${{ runner.os }} -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+      run: >
+        cmake --preset github-${{ runner.os }}
+        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+        -DCMAKE_C_COMPILER_LAUNCHER=sccache
+        -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
-    - name: Build
+    # Keep MSVC serial to avoid concurrent writes to a shared PDB.
+    - name: Build (Windows)
+      if: runner.os == 'Windows'
+      run: cmake --build --preset github-${{ runner.os }} --parallel 1
+
+    - name: Build (Linux)
+      if: runner.os == 'Linux'
       run: cmake --build --preset github-${{ runner.os }} --parallel 6
+
+    - name: Build macOS
+      if: runner.os == 'macOS'
+      run: cmake --build --preset github-${{ runner.os }} --parallel 3
+
+    - name: Show compiler cache statistics
+      shell: bash
+      run: ${SCCACHE_PATH} --show-stats
 
     - name: Pack
       run: cpack --preset github-${{ runner.os }}

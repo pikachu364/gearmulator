@@ -31,14 +31,14 @@ jobs:
       uses: seanmiddleditch/gha-setup-ninja@master
 
     - name: Set up ccache for macOS Ninja
-      if: matrix.os == 'macos-15' && matrix.cmake_generator == 'Ninja'
+      if: matrix.os == 'macos-15'
       uses: hendrikmuhs/ccache-action@v1
       with:
         key: macos-ninja-universal
         max-size: 2G
 
     - name: Configure ccache compiler detection
-      if: matrix.os == 'macos-15' && matrix.cmake_generator == 'Ninja'
+      if: matrix.os == 'macos-15'
       run: ccache --set-config=compiler_check=content
 
     - name: Set up MSVC compiler
@@ -60,8 +60,17 @@ jobs:
         -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
     - name: Configure CMake with default generator
-      if: matrix.cmake_generator == 'default'
+      if: matrix.cmake_generator == 'default' && matrix.os != 'macos-15'
       run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+
+    - name: Configure macOS with Xcode and ccache
+      if: matrix.os == 'macos-15' && matrix.cmake_generator == 'default'
+      run: >
+        cmake -B ${{github.workspace}}/build
+        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+        -DCMAKE_XCODE_ATTRIBUTE_C_COMPILER_LAUNCHER=ccache
+        -DCMAKE_XCODE_ATTRIBUTE_CXX_COMPILER_LAUNCHER=ccache
+        -DCMAKE_XCODE_ATTRIBUTE_COMPILER_INDEX_STORE_ENABLE=NO
 
     # Turns compiler output into annotations, so a failed build reports the actual error
     # on the run and through the API instead of just a non-zero exit code.

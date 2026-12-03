@@ -69,7 +69,7 @@ jobs:
 
     - name: Show compiler cache statistics
       shell: bash
-      run: sccache --show-stats
+      run: ${SCCACHE_PATH} --show-stats
 
     - name: Pack
       working-directory: ${{github.workspace}}/build

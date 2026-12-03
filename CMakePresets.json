@@ -118,7 +118,12 @@
     {
       "name": "github-macOS",
       "inherits": "github-base",
-	  "generator": "Xcode"
+      "generator": "Xcode",
+      "cacheVariables": {
+        "CMAKE_XCODE_ATTRIBUTE_C_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_XCODE_ATTRIBUTE_CXX_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_XCODE_ATTRIBUTE_COMPILER_INDEX_STORE_ENABLE": "NO"
+      }
     },
     {
       "name": "github-macOS-Ninja",

@@ -66,12 +66,12 @@ namespace synthLib
 				for (unsigned i = 0; i < 2 * m_halfWidth; ++i)
 					append(m_feedPhases[phase], kernel(double(phase * m_phaseStep) / m_converterRate - m_halfWidth + i));
 			for (size_t phase = 0; phase < m_wetPhases.size(); ++phase)
-				for (uint64_t distance = phase * m_phaseStep; distance < 2 * m_halfWidth * m_converterRate; distance += m_rate)
+				for (uint64_t distance = phase * m_phaseStep; distance < uint64_t(2) * m_halfWidth * m_converterRate; distance += m_rate)
 					append(m_wetPhases[phase], kernel(double(distance) / m_converterRate - m_halfWidth));
 		}
 		// Every Rate tick within m_halfWidth host samples of either side of an output, and those run past it.
 		size_t wetSize = 1;
-		while (wetSize < (2 * m_halfWidth + 2) * m_converterRate / m_rate + 4)
+		while (wetSize < (uint64_t(2) * m_halfWidth + 2) * m_converterRate / m_rate + 4)
 			wetSize *= 2;
 		m_wet.assign(wetSize, {});
 		reset();

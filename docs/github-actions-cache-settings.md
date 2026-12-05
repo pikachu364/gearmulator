@@ -547,3 +547,37 @@ Until that evidence exists, do not change the macOS compiler, replace AppleClang
 ### Scope and limitations
 
 This was a read-only comparison of the four Linux/macOS job logs and their step summaries in run `47482727946`. It did not inspect runner-local generated build files, modify the workflow, run a build, or start/rerun GitHub Actions. The Linux and macOS elapsed times are not treated as a controlled performance benchmark because the runner environments differ.
+
+
+## Sixteenth investigation: identify the actual C/C++ compiler on macOS and Linux
+
+The configure sections and build output of the macOS Ninja job and Linux Ninja job in run `47482727946` were compared. The aim was to narrow the macOS-only zero-request result to a compiler/toolchain difference.
+
+### Confirmed facts
+
+- macOS Ninja identifies both compilers as **AppleClang 17.0.0.17000013**.
+- Linux Ninja identifies both compilers as **GNU 15.2.0**.
+- CMake's compiler checks report `/usr/bin/cc` and `/usr/bin/c++` on both operating systems. These are the compiler driver paths CMake selected; the logs do not resolve their symlink targets.
+- The macOS Ninja configure command passes `CMAKE_C_COMPILER_LAUNCHER=sccache` and `CMAKE_CXX_COMPILER_LAUNCHER=sccache`. The job log also shows `SCCACHE_GHA_ENABLED=true` and the installed sccache 0.21.0 path.
+- The macOS Ninja build output contains AppleClang diagnostic messages (for example, warnings emitted by `clang++`) while the post-build sccache report still shows zero compile requests.
+- In contrast, the Linux Ninja job using GNU 15.2.0 records 2,351 sccache compile requests and a 43.09% cache-hit rate.
+- The project sets `CMAKE_OSX_ARCHITECTURES` to `arm64;x86_64` on Apple platforms, so its macOS build is configured as a universal/fat build. The macOS Release C and C++ flags also include `-flto`. These are confirmed build characteristics, not proven causes of the zero-request result.
+- The existing logs do not print the generated Ninja compile commands, resolve `/usr/bin/cc` and `/usr/bin/c++` to their underlying binaries, or show the value of the launcher target property after all CMake subdirectories have been processed.
+
+### Interpretation
+
+The confirmed difference is now more specific: the affected jobs use AppleClang 17, while the working Linux jobs use GNU 15.2. This makes the compiler/toolchain path a reasonable next area to investigate.
+
+However, the evidence does **not** establish that sccache 0.21.0 is incompatible with AppleClang 17, universal builds, or `-flto`. If sccache were invoked but rejected a compiler argument, its request/error statistics or diagnostic output would need to show that. The current zero-request statistics instead leave open the possibility that the generated compile rules never invoke the launcher at all.
+
+The Xcode job is also not decisive evidence about AppleClang support: it uses a different generator and passes Xcode build attributes rather than the generator-independent CMake launcher variables. The macOS Ninja job is the cleaner comparison, but its generated compile commands are unavailable.
+
+### Next diagnostic needed
+
+A decisive read-only check requires the generated Ninja command for one C++ target and one C target, plus the resolved launcher property and compiler path. Specifically, verify whether the generated command begins with sccache, and whether the compiler path resolves to Apple's Clang driver. If it does invoke sccache, capture the first request's diagnostic/error details; if it does not, trace the CMake target property and rule generation.
+
+The existing workflow run did not retain these generated files as artifacts. Do not add a diagnostic step or run/rerun Actions without explicit authorization.
+
+### Scope and limitations
+
+This investigation compared existing configure/build logs for macOS Ninja job `145557204976` and Linux Ninja job `145557205095`, and inspected the repository's top-level CMake configuration. It did not access runner-local generated build files, run compiler probes, change compiler selection, alter optimization/LTO settings, or execute GitHub Actions. No cause or performance improvement is claimed.

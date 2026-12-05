@@ -738,3 +738,34 @@ These checks would distinguish executable mismatch from target-property or gener
 
 No workflow or build configuration was changed. No Actions workflow was dispatched or rerun. No performance improvement is claimed.
 
+
+
+## Twenty-first investigation: verify sccache PATH and executable consistency
+
+The exact version of `mozilla-actions/sccache-action` used by run `47482727946` was inspected at the commit recorded in the job log (`fc920bf0ec8de6ee65d409111f7ec508035751ba`). Its setup implementation was compared with the macOS Ninja job log.
+
+### Confirmed facts
+
+- The action's setup implementation calls `addPath(<sccache install directory>)`, which adds the installed sccache directory to the workflow PATH.
+- The same implementation exports `SCCACHE_PATH=<same install directory>/sccache`.
+- The macOS Ninja log confirms that the installed binary is under `/Users/runner/hostedtoolcache/sccache/0.21.0/arm64/sccache`, and that `SCCACHE_PATH` points to that executable.
+- The workflow configures CMake with the command name `sccache`, while the statistics step invokes the absolute `SCCACHE_PATH`.
+- Therefore, the action is designed to make the bare `sccache` command resolve from the same installation directory used by the statistics command. A simple omission of the sccache directory from PATH is not supported by the action source.
+- The existing job log does not include `command -v sccache`, the resolved real path, or the generated Ninja compile rules. It therefore does not prove which executable the generated build command actually invoked.
+- The action README documents the same CMake launcher variables used by the macOS Ninja job.
+
+### Interpretation
+
+The earlier executable-resolution mismatch hypothesis is now less likely: the pinned action explicitly adds its install directory to PATH and exports the absolute path to the same installation. However, because the runner did not record the resolved command or generated build rules, this does not establish that the actual compiler invocations passed through that binary.
+
+The next unresolved question remains whether the generated Ninja rules contain the launcher. If they do, the investigation should verify the resolved executable and sccache server context from the build shell. If they do not, inspect target-level CMake properties and dependency configuration.
+
+The macOS default-generator issue remains separate: the recorded run selected Unix Makefiles, while its workflow configure step supplies Xcode-specific attributes. Those attributes are not a substitute for the generic CMake compiler-launcher variables for Makefiles.
+
+### Recommended next step
+
+For the next authorized diagnostic opportunity, record `command -v sccache`, its canonical path and version, `SCCACHE_PATH`, and one generated C and C++ Ninja compile rule in the same job. Do not infer the result from the post-build statistics alone.
+
+### Scope and limitations
+
+This was a read-only inspection of the pinned sccache-action source, its README, the existing macOS Ninja job log, and the repository workflow. No workflow or build configuration was changed. No GitHub Actions workflow was dispatched or rerun. No performance improvement is claimed.

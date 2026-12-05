@@ -23,6 +23,23 @@ All 8 matrix jobs completed successfully. Both macOS 15 jobs (Apple Silicon) bui
 - The macOS default/Xcode job ran from approximately 05:15 to 09:12 UTC (about 3 h 57 min).
 - The workflow run page reports 8 successful jobs, 68 warnings, and 6 notices.
 
+## Follow-up investigation: raw macOS job logs
+
+The raw logs for both macOS jobs were inspected after the initial summary.
+
+- The Ninja job installed and invoked `sccache` 0.21.0 from the hosted tool cache at `/Users/runner/hostedtoolcache/sccache/0.21.0/arm64/sccache`.
+- The default/Xcode job invoked the same `sccache` 0.21.0 executable.
+- Both jobs ran the human-readable and JSON statistics commands after the build.
+- Both JSON reports independently confirm `compile_requests: 0`, `requests_executed: 0`, `compilations: 0`, and empty hit/miss counters.
+- The configured cache backend is shown as `ghac` in both reports. This confirms that the client selected the GitHub Actions cache backend; it does **not** demonstrate that any compiler data was read or written.
+- There are no cache errors in either report. The problem indicated by these statistics is absence of requests, not a reported cache read/write failure.
+
+### Interpretation
+
+The executable is installed and the statistics command works, but neither build sent a compile request through this `sccache` client. Therefore, enabling the cache backend alone has not established compiler-cache use.
+
+The logs alone do not identify the exact reason. Possible areas to verify are whether the generated build rules actually invoke the launcher, whether Xcode applies the configured compiler-launcher attributes, and whether compilation is performed through another wrapper or build path. These remain hypotheses, not confirmed causes.
+
 ## Assessment
 
 1. **Compiler-cache setup exists, but cache effectiveness is unproven.** Zero compile requests means these runs did not send compiler invocations through the `sccache` process. This is stronger evidence than simply observing a low cache-hit rate.
@@ -39,5 +56,4 @@ All 8 matrix jobs completed successfully. Both macOS 15 jobs (Apple Silicon) bui
 
 ## Scope and limitations
 
-This investigation reviewed the workflow YAML on `docs/github-actions-cache-settings`, the run summary, both macOS job step summaries, and the macOS job logs. It did not modify build settings or establish a controlled before/after performance result. No claim is made that a proposed change will reduce build time until measured.
-
+This investigation reviewed the workflow YAML on `docs/github-actions-cache-settings`, the run summary, both macOS job step summaries, and the complete macOS job logs. The follow-up confirmed the exact zero-request statistics and the installed `sccache` executable, but did not inspect generated build files or project settings inside the runner. It did not modify build settings or establish a controlled before/after performance result. No claim is made that a proposed change will reduce build time until measured.

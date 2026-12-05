@@ -43,7 +43,7 @@ The logs alone do not identify the exact reason. Possible areas to verify are wh
 ## Assessment
 
 1. **Compiler-cache setup exists, but cache effectiveness is unproven.** Zero compile requests means these runs did not send compiler invocations through the `sccache` process. This is stronger evidence than simply observing a low cache-hit rate.
-2. **The Xcode/default-generator path is the largest measured macOS build-time concern.** It took roughly 3 h 57 min in this run, versus roughly 1 h 32 min for Ninja. These are single-run observations, not a controlled benchmark; runner load, build differences, and other factors may affect the comparison.
+2. **The Xcode/default-generator job has the longest total duration, but that duration must not be attributed to compilation alone.** A later step-level investigation found that most of its extra time occurs in CPack's preinstall phase; see the fourth investigation below.
 3. **Do not increase parallelism blindly.** The current value is 3. Higher values may improve throughput, but can also increase memory pressure or cause instability. Benchmark before changing it.
 
 ## Recommended next investigation
@@ -131,3 +131,47 @@ Do not change the root universal-binary setting: it affects the shipped macOS bu
 ### Scope and limitations
 
 This investigation read the workflow matrix, root CMake architecture setting, both macOS job summaries, and their logs. It did not change the workflow or CMake configuration, did not run or rerun Actions, and did not measure a native-only build. The recommendation is conditional on the required CI coverage.
+
+
+## Fourth investigation: Xcode preinstall and packaging time
+
+The workflow step timestamps and the complete macOS job logs were inspected to separate compilation from packaging. The relevant workflow step is `Pack`, which runs `cmake -P scripts/pack.cmake`.
+
+### Confirmed step timings
+
+All times below are from the same workflow run (2026-12-05 UTC).
+
+| macOS job | Build step | Pack step | Total job |
+|---|---:|---:|---:|
+| Ninja | 1 h 30 min 21 sec | 1 min 33 sec | about 1 h 34 min |
+| Xcode/default | 1 h 43 min 02 sec | 2 h 13 min 50 sec | about 3 h 59 min |
+
+The Xcode build step itself was about 12 min 41 sec longer than the Ninja build step in this run. The much larger difference is in the Pack step.
+
+### What the Xcode Pack log shows
+
+- The workflow invokes `cmake -P scripts/pack.cmake`.
+- `scripts/pack.cmake` removes old package files and invokes `cpack -G ZIP` on macOS.
+- At approximately 06:58:41 UTC, CPack reports: `Run preinstall target for: gearmulator`.
+- The next CPack progress message, `Install project: gearmulator`, does not appear until approximately 09:10:59 UTC. This is a gap of about 2 h 12 min.
+- CPack then installs the listed product components and creates the ZIP packages. The package-creation phase begins at approximately 09:11:00 UTC and completes at approximately 09:12:31 UTC (about 1 min 31 sec).
+- In the Ninja job, the CPack log proceeds to `Install project` without a comparable long preinstall-target interval; the complete Pack step takes about 1 min 33 sec.
+
+### Interpretation
+
+The main newly identified delay is **the Xcode CPack preinstall-target phase**, not ZIP compression itself. The Xcode job's total duration of roughly four hours therefore overstates the time spent in its explicit Build step.
+
+The logs establish when the preinstall phase starts and how long it takes, but they do not show what work consumes the approximately 2 h 12 min inside that phase. It may involve generator-specific build work, but that is not confirmed by the available log output. Do not assume that removing ZIP compression or changing compiler-cache settings will address this delay.
+
+This also changes the priority of the earlier performance investigation: understanding the Xcode preinstall target is now a higher-value next step than increasing compiler parallelism.
+
+### Recommended next investigation
+
+1. Inspect the generated Xcode project's `preinstall` target and its dependencies to determine exactly what it builds or invokes.
+2. Compare the Xcode `preinstall` target's dependency graph with the already completed `Build` step; determine whether expensive work is being repeated.
+3. Check whether the CI job genuinely needs to create all distributable ZIP packages. If the job is only intended as a compile/smoke test, evaluate separating package production from build validation, but first confirm which downstream jobs or users consume these packages.
+4. Keep the shipping Xcode dSYM and universal-binary requirements unchanged until their purpose and consumers are confirmed.
+
+### Scope and limitations
+
+This investigation inspected the workflow YAML, job-step timestamps, the full Xcode and Ninja job logs, and `scripts/pack.cmake`. It identified the long Xcode preinstall interval but did not inspect the generated Xcode project inside the hosted runner, identify the internal operation responsible for the delay, or measure a proposed fix. No build settings were changed, and no GitHub Actions workflow was run or rerun.

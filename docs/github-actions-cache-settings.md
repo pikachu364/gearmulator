@@ -344,3 +344,38 @@ Do not skip `preinstall` or alter plugin install rules based on the source-level
 ### Scope and limitations
 
 This investigation read the root CMake configuration, source CMake configuration, JUCE install helper, export helper, base settings, macOS setup helper, changelog helper, packaging script, and the existing default-generator job log. It found source-level install relationships but did not have access to the generated Makefiles or execute the `preinstall` target. No build configuration was changed, and no GitHub Actions workflow was started or rerun.
+
+
+
+## Tenth investigation: isolate the macOS packaging delay by comparing generators in the same run
+
+The two macOS jobs from run `47482727946` were compared directly: the default-generator job (job `145557205064`) and the Ninja job (job `145557204976`). Their logs expose the timing around CPack's preinstall, install, and ZIP creation phases.
+
+### Confirmed facts
+
+- The default-generator job reports `CMAKE_GENERATOR: Unix Makefiles` in its configure output. The workflow step label says "macOS Xcode", but that label is stale/misleading; the actual configured generator is Unix Makefiles.
+- In the default-generator job, CPack starts ZIP packaging at `06:58:41.138 UTC`, logs `Run preinstall target` at `06:58:41.259 UTC`, and does not log `Install project` until `09:10:59.330 UTC`. The silent preinstall interval is therefore approximately **2 h 12 min 18 s**.
+- In the macOS Ninja job, CPack starts ZIP packaging at `06:45:41.273 UTC` and logs `Install project` at `06:45:41.498 UTC`, about **0.2 s** later. There is no preinstall phase in that log.
+- Both jobs then install the listed components and create the ZIP packages. In both logs, the package-generation phase takes approximately **1 min 30 s**.
+- The project packaging script invokes `cpack -G ZIP`; it does not explicitly invoke a second `cmake --build`.
+- The CPack component-install log is short and begins immediately after the preinstall interval. This rules out the visible component-install and ZIP-creation phases as explanations for the 2 h 12 min gap.
+
+### Interpretation
+
+The same-run generator comparison isolates the major delay to the generator-specific CPack `preinstall` invocation used by Unix Makefiles. It is not a general ZIP compression or component-install bottleneck: the Ninja job packages the same macOS product set without that interval.
+
+This is strong evidence about **where** the time is spent, but it does not identify **what** the preinstall process is doing during the silent interval. The log contains no intermediate output between the preinstall and install messages. It remains possible that Make is evaluating or rebuilding generated prerequisites, waiting on a command, or performing another generator-specific operation. The actual command/dependency trace is still unavailable.
+
+The workflow step's "Xcode" name is not reliable evidence of the generator. The configure log's explicit `CMAKE_GENERATOR: Unix Makefiles` value is authoritative for this job.
+
+CMake's maintainer describes `preinstall` as a Makefile-generator step that can be used for installation-related relinking, and says an up-to-date build should not trigger a full rebuild through it. This supports investigating the generated Make dependency graph, but does not establish that relinking is what happened in this run. See [CMake maintainer discussion](https://discourse.cmake.org/t/cpack-run-preinstall-target/10187) and [CMake INSTALL_RPATH documentation](https://cmake.org/cmake/help/latest/prop_tgt/INSTALL_RPATH.html).
+
+### Next diagnostic needed
+
+The next diagnostic must capture the exact `preinstall` command execution and its dependency traversal on a future approved Unix Makefiles build. Useful evidence includes verbose Make output, timestamps for each invoked command, and the generated `Makefile` / `CMakeFiles/Makefile2` / relevant `build.make` files. Compare this with the Ninja job from the same source revision.
+
+Do not disable or bypass `preinstall` based only on this timing comparison. First establish what the target does and verify package contents and install-tree runtime paths.
+
+### Scope and limitations
+
+This was a read-only comparison of the two existing macOS job logs from the same run, plus the workflow YAML and project packaging script at the run's source commit. No workflow or build configuration was changed, and no GitHub Actions workflow was started or rerun.

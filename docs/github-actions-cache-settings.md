@@ -581,3 +581,42 @@ The existing workflow run did not retain these generated files as artifacts. Do 
 ### Scope and limitations
 
 This investigation compared existing configure/build logs for macOS Ninja job `145557204976` and Linux Ninja job `145557205095`, and inspected the repository's top-level CMake configuration. It did not access runner-local generated build files, run compiler probes, change compiler selection, alter optimization/LTO settings, or execute GitHub Actions. No cause or performance improvement is claimed.
+
+## Seventeenth investigation: verify whether AppleClang itself is unsupported by sccache
+
+The upstream sccache documentation and CMake compiler-launcher documentation were compared with the existing macOS/Linux workflow logs. The purpose was to determine whether AppleClang 17 is an unsupported compiler, or whether the current evidence points more strongly to the launcher not being invoked.
+
+### Confirmed facts
+
+- The upstream [sccache README](https://github.com/mozilla/sccache/blob/main/README.md) lists Clang among the supported C/C++ compilers and provides prebuilt sccache binaries for macOS.
+- The documentation does not explicitly list every AppleClang release or guarantee compatibility with AppleClang 17. Therefore, general Clang support does not by itself prove compatibility with this exact toolchain.
+- CMake documents `<LANG>_COMPILER_LAUNCHER` as implemented for Makefile and Ninja generators. The launcher is initialized from `CMAKE_<LANG>_COMPILER_LAUNCHER` when a target is created. See the [CMake target property documentation](https://cmake.org/cmake/help/latest/prop_tgt/LANG_COMPILER_LAUNCHER.html).
+- The macOS Ninja job passes the generic `CMAKE_C_COMPILER_LAUNCHER=sccache` and `CMAKE_CXX_COMPILER_LAUNCHER=sccache` settings. Its final statistics nevertheless report zero compile requests.
+- The macOS default-generator job passes `CMAKE_XCODE_ATTRIBUTE_*` settings. The recorded run identifies its generator as Unix Makefiles, not Xcode, so those Xcode attributes do not configure the Makefiles compiler launcher.
+- The Linux Ninja job uses the same generic CMake launcher variables and records thousands of sccache requests and cache hits.
+- In both macOS jobs, the zero-request count is present in the initial post-build statistics. It is not merely the later cleanup/reset statistics.
+
+### Interpretation
+
+The available upstream documentation does **not** support concluding that AppleClang is categorically unsupported by sccache. It supports Clang generally, while leaving exact AppleClang 17 compatibility to be verified.
+
+More importantly, a zero compile-request count is consistent with the wrapper not being invoked. It is not the usual evidence of a compiler invocation being rejected after reaching sccache; that would need to be checked through request/error counters or debug logs.
+
+The two macOS jobs have different launcher-configuration issues:
+
+1. **Unix Makefiles/default job:** the workflow supplies Xcode-specific attributes to a Makefiles generator. The correct generic CMake launcher variables should be used for this generator.
+2. **Ninja job:** the workflow already supplies the documented generic launcher variables. Its zero-request result remains unexplained and requires generated-rule or sccache debug evidence.
+
+This narrows the investigation, but does not establish that changing the default job's launcher settings will fix the Ninja job or materially reduce total build time.
+
+### Recommended next steps
+
+1. For the default/Unix Makefiles macOS job, prepare a workflow-only correction using `CMAKE_C_COMPILER_LAUNCHER=sccache` and `CMAKE_CXX_COMPILER_LAUNCHER=sccache` instead of the Xcode-only attributes. Do not apply it until separately authorized.
+2. For Ninja, obtain the generated compile command for one C target and one C++ target, and verify whether each command is prefixed by sccache.
+3. If the Ninja command is prefixed, collect sccache debug output around the first compiler invocation to identify any AppleClang-specific rejection or unsupported flags.
+4. Do not replace AppleClang, change LTO/optimization flags, or alter cache backend settings based only on the current evidence.
+
+### Scope and limitations
+
+This was a read-only comparison of the recorded workflow configuration and job logs, plus the upstream sccache and CMake documentation. It did not run compiler tests, inspect runner-local generated build files, change build configuration, or execute/rerun GitHub Actions. No performance improvement is claimed.
+

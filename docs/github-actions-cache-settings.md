@@ -473,3 +473,36 @@ Do not change the workflow, remove `-flto`, or bypass packaging based on this in
 ### Scope and limitations
 
 This investigation used the complete logs for the two macOS jobs in run `47482727946` and inspected `CMakeLists.txt` and `source/cmake/base.cmake` at source commit `9f9a0dd700411f74b828a7654b7c0c12af9faff4`. The runner's generated `build.ninja`, compile commands, and live target properties are not available from the logs. No workflow or source configuration was changed, and no GitHub Actions workflow was started or rerun.
+
+
+## Fourteenth investigation: trace the Ninja sccache zero-request result from repository configuration
+
+The Ninja macOS job log, the workflow configuration, and the project's CMake source at run commit `9f9a0dd700411f74b828a7654b7c0c12af9faff4` were reviewed. The purpose was to determine whether the zero-request result can already be explained by a repository-level launcher override.
+
+### Confirmed facts
+
+- The macOS Ninja configure command passes both `-DCMAKE_C_COMPILER_LAUNCHER=sccache` and `-DCMAKE_CXX_COMPILER_LAUNCHER=sccache`.
+- The job log confirms that the `sccache` executable is installed and that the build runs with `SCCACHE_GHA_ENABLED=true`.
+- The Ninja build reports 2,916 build steps, including many C and C++ compilation steps. The normal Ninja progress output names source files and object targets, but does not print the complete compiler command lines.
+- The final sccache statistics for this job report zero compile requests, zero executed requests, zero cache hits, and zero cache misses.
+- The top-level `CMakeLists.txt`, `source/CMakeLists.txt`, and the inspected project CMake helper files do not contain an explicit assignment that clears or replaces `CMAKE_C_COMPILER_LAUNCHER` or `CMAKE_CXX_COMPILER_LAUNCHER`.
+- GitHub code search returned no matches for the launcher variable names in the indexed repository content. This is supporting evidence only; code-search indexing does not prove that every submodule or generated configuration was searched.
+- The Ninja build log does not contain enough detail to establish whether the actual generated compile rules prefix compiler invocations with sccache.
+
+### Interpretation
+
+The workflow passes the documented CMake launcher variables to the Ninja configure step, and the inspected first-party CMake files do not reveal an obvious later reset. However, the zero-request statistics remain unexplained.
+
+The available log output cannot distinguish among a launcher missing from generated rules, a launcher property being changed in a subdirectory or dependency not covered by the source inspection, or another build/configuration detail. The build-step count proves that compilation work occurred, but it does not prove that those compiler processes were launched through sccache.
+
+The current evidence is therefore insufficient to recommend changing the Ninja launcher arguments. In particular, changing cache backend settings or adding a build-directory cache would not address the unverified question of whether compiler invocations reach sccache.
+
+### Next diagnostic needed
+
+The decisive read-only evidence is the generated Ninja command data from the runner: inspect representative C and C++ compile rules in `build.ninja` (or the output of `ninja -t commands`) and verify whether the command begins with the sccache executable. Also inspect the resolved CMake target property for a representative target if the generated rule does not contain the launcher.
+
+This requires access to the generated build directory from a future run or a separately approved diagnostic environment. No new workflow run is authorized under the current instruction, so do not add a diagnostic step or start/rerun Actions now.
+
+### Scope and limitations
+
+This investigation reviewed the existing Ninja job log, the workflow YAML, and the listed first-party CMake files at the run's source commit. It did not inspect the runner's generated `build.ninja`, exhaustively inspect all vendored/submodule CMake files, modify build settings, or run/rerun GitHub Actions. No performance improvement is claimed.

@@ -934,3 +934,49 @@ This is a recommendation only. The workflow file was not changed in this investi
 ### Scope and limitations
 
 This was a read-only review of the current workflow diagnostic commands and the compiler paths recorded in the existing macOS Ninja log. The generated `build.ninja` file and expanded command list from the runner are still unavailable because the diagnostic step has not been run. No workflow or build configuration was changed, and no GitHub Actions workflow was started or rerun. No sccache fix or performance improvement is claimed.
+
+
+## Twenty-sixth investigation: identify avoidable macOS CI architecture and optimization work
+
+The existing macOS Ninja and Unix Makefiles job logs were compared with the root CMake configuration and the macOS build workflow. This pass focused on work that CI repeats even though it is not required to validate the native runner architecture.
+
+### Confirmed facts
+
+- Workflow run `47482727946` used the GitHub-hosted image `macos-15-arm64` for both macOS jobs.
+- The root `CMakeLists.txt` sets the default `CMAKE_OSX_ARCHITECTURES` cache value to `arm64;x86_64` whenever `APPLE` is true.
+- The macOS Ninja log contains separate precompiled-header build steps for both `x86_64` and `arm64`, confirming that this run generated work for both architectures on an ARM64 runner.
+- The macOS Ninja job contains 2,916 build steps. The existing log shows both architecture variants among those steps.
+- The root project applies the universal-architecture default before calling `project()`. The workflow does not override `CMAKE_OSX_ARCHITECTURES`, so the default remains in effect for its macOS configure commands.
+- `source/cmake/base.cmake` appends `-funroll-loops -Ofast -flto -fno-stack-protector` to both C and C++ Release flags for all Apple builds, including the GitHub-hosted CI builds.
+- The same source file gates the additional `-g` flag to the Xcode generator. Therefore, the documented Xcode/dSYM-specific link-time issue is not evidence that Ninja receives that same `-g` overhead.
+- The existing Unix Makefiles log also identifies the host and system processor as `arm64`, and reports Release flags containing `-Ofast -flto`.
+- The Nightly workflow and Release workflow both configure macOS through the `github-macOS-Ninja` preset. The Release workflow is the distribution path and must retain universal-binary coverage unless the release requirements are deliberately changed.
+
+### Interpretation
+
+There are two distinct sources of avoidable CI work worth separating:
+
+1. **Universal architecture in native CI:** the ARM64 runner compiles both ARM64 and Intel x86_64 variants. This is confirmed by the generated build steps, not merely inferred from the CMake default.
+2. **Release optimization flags in CI:** CI uses the same `-flto` Release setting as production builds. This may increase compilation and link time, but the existing logs do not isolate how much time LTO consumes. It is a performance hypothesis, not a measured cause.
+
+The first item is the strongest immediate optimization candidate. A CI-only `CMAKE_OSX_ARCHITECTURES=arm64` override would avoid building the non-native architecture on this runner. However, doing so would remove routine x86_64 compile coverage from that CI job. The Release workflow should not inherit this override: its macOS artifact is expected to remain universal.
+
+A more deliberate CI design would make the trade-off explicit:
+- Native macOS smoke/validation jobs can build ARM64 only.
+- If x86_64 compile coverage is required on every change, keep a separate x86_64-only compile job rather than compiling both architectures in every macOS generator job.
+- The Release workflow should continue building `arm64;x86_64`.
+- LTO should be considered separately through an explicit project option that disables it only for non-release CI builds. Do not assume that changing the build type or setting IPO off removes the explicit `-flto` appended in `base.cmake`.
+
+### Recommendation
+
+Prioritize a CI-only architecture decision before changing compiler optimization flags. Preserve universal architecture in Release. Before implementing the CI override, decide whether the existing macOS CI matrix is intended to validate both architectures on every commit or only the native ARM64 build.
+
+No architecture or optimization setting was changed in this investigation.
+
+### Scope and limitations
+
+This was a read-only review of the existing workflow run logs, `.github/workflows/cmake.yml`, `.github/workflows/nightly.yml`, `.github/workflows/release.yml`, the root `CMakeLists.txt`, and `source/cmake/base.cmake`. The official CMake documentation confirms that `CMAKE_<LANG>_COMPILER_LAUNCHER` initializes the corresponding target property when targets are created, and that both Makefile and Ninja generators support the property:
+- https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_COMPILER_LAUNCHER.html
+- https://cmake.org/cmake/help/latest/prop_tgt/LANG_COMPILER_LAUNCHER.html
+
+The generated `build.ninja` rules and actual expanded compiler commands from the runner remain unavailable until the existing diagnostic step is run. No workflow was dispatched or rerun. No source, workflow, architecture, optimization, or cache configuration was changed. No performance improvement is claimed.

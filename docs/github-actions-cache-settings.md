@@ -620,3 +620,42 @@ This narrows the investigation, but does not establish that changing the default
 
 This was a read-only comparison of the recorded workflow configuration and job logs, plus the upstream sccache and CMake documentation. It did not run compiler tests, inspect runner-local generated build files, change build configuration, or execute/rerun GitHub Actions. No performance improvement is claimed.
 
+## Eighteenth investigation: inspect macOS Ninja sccache counters and setup evidence
+
+The complete log for macOS Ninja job `145557204976` in workflow run `47482727946` was re-examined, including the sccache setup, CMake configure step, build output, human-readable statistics, and JSON statistics.
+
+### Confirmed facts from the job log
+
+- The runner is an Apple Silicon macOS runner; the action downloads the `aarch64-apple-darwin` sccache 0.21.0 binary.
+- `mozilla-actions/sccache-action@v0.0.11` completes successfully and exposes `SCCACHE_PATH`.
+- The configure command explicitly passes both `-DCMAKE_C_COMPILER_LAUNCHER=sccache` and `-DCMAKE_CXX_COMPILER_LAUNCHER=sccache`.
+- CMake identifies both the C and C++ compilers as AppleClang 17.0.0.17000013 and generates Ninja build files successfully.
+- The build emits many AppleClang diagnostics, including the deprecation warning for `-Ofast`, and the build step succeeds.
+- The final sccache JSON statistics report `compile_requests: 0`, `requests_unsupported_compiler: 0`, `requests_not_compile: 0`, `requests_not_cacheable: 0`, `cache_errors: {}`, and zero cache hits/misses.
+- The human-readable statistics likewise show zero compile requests, zero unsupported compiler calls, zero cache errors, and zero compilations.
+- The configured cache location is `ghac`; the statistics report sccache client version 0.21.0.
+- The run has no uploaded artifacts containing the generated Ninja build files or compile commands.
+
+### Interpretation
+
+This evidence makes an AppleClang rejection by sccache less likely: the unsupported-compiler counter is also zero. It does not prove that AppleClang 17 is compatible, because no compiler request is recorded at all.
+
+The setup action and cache backend are not showing an obvious initialization or backend error. The unresolved point remains whether Ninja's generated compile rules actually invoke sccache.
+
+Compiler diagnostics alone do not answer that question: they can be emitted whether the compiler is invoked directly or through a launcher.
+
+### Next diagnostic requirement
+
+The next useful evidence must come from a build directory generated on the macOS Ninja runner:
+
+1. Inspect `build/build.ninja` for representative C and C++ compile rules and determine whether the command contains the sccache executable.
+2. Inspect the corresponding CMake target properties or generated rules to establish whether the launcher setting was propagated to those targets.
+3. If the generated rules contain sccache, investigate why the requests are not reflected in the same sccache server's statistics; capture the executable path and server/log context.
+4. If the generated rules omit sccache, trace the CMake target/property initialization path rather than changing compiler support or cache backend settings.
+
+The existing run did not preserve these files, and the workflow was not modified to collect them. A future diagnostic run would be needed to obtain this evidence; it must be explicitly authorized before adding diagnostic steps or executing Actions.
+
+### Scope and limitations
+
+This was a read-only inspection of the existing workflow job log and current repository configuration. No workflow, compiler, optimization, LTO, or cache settings were changed. No Actions workflow was dispatched or rerun. No performance improvement is claimed.
+

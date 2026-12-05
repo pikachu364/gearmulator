@@ -1060,3 +1060,8 @@ Changed files:
 - `docs/github-actions-cache-settings.md`
 
 The workflow edit is diagnostic-only. No build settings, source files, architecture settings, compiler flags, or packaging behavior were changed. The commit message includes `[skip ci]`. No GitHub Actions workflow was dispatched or rerun, and no runner-side generated Makefiles were available to inspect during this pass.
+
+
+### Portability correction
+
+A follow-up review caught that macOS ships BSD grep, which does not provide GNU grep's `--include` option. The diagnostic now enumerates generated `build.make` files with `find -print0` and passes them to `grep` through `xargs -0`. This preserves safe handling of paths containing spaces and avoids relying on a GNU-only grep option. The workflow and this note were committed with `[skip ci]`; no Action was run.

@@ -97,3 +97,37 @@ The Xcode Release path also includes LTO and dSYM generation. These can add sign
 5. Keep LTO and dSYM settings unchanged until timing data shows which stage is the bottleneck.
 
 No build configuration was changed and no workflow was run or rerun during this investigation.
+
+
+## Third investigation: duplicated macOS architecture workload in the CI matrix
+
+The workflow matrix and both macOS job logs were inspected to determine whether the two macOS generator jobs perform overlapping work.
+
+### Confirmed facts
+
+- The workflow matrix creates two macOS jobs from the same source revision: `macos-15 (Ninja)` and `macos-15 (default)`.
+- Both jobs use the same Release configuration and `cmake --build ... --parallel 3`.
+- The root `CMakeLists.txt` sets `CMAKE_OSX_ARCHITECTURES` to `arm64;x86_64` for Apple builds.
+- Neither macOS configure command overrides that architecture list.
+- Therefore, both CI jobs are configured to build both macOS architectures. The same source revision is compiled in both jobs using different generators.
+- The Ninja build command began at approximately 05:15:19 UTC. The job reached post-job cleanup at approximately 06:47:14 UTC.
+- The Xcode/default build command began at approximately 05:15:38 UTC. Its compiler-cache statistics were printed at approximately 09:12:32 UTC.
+- Both jobs again reported zero sccache compile requests. Their logs do not provide a controlled per-architecture timing breakdown.
+
+### Interpretation
+
+The CI matrix intentionally checks two build generators, but it also repeats the universal arm64 + x86_64 build in each job. This is confirmed configuration overlap, not proof that the duplicated work is unnecessary: the two generators may be validating different build paths.
+
+A possible CI-only optimization is to keep the Xcode job as the universal-binary validation and make the Ninja job arm64-only, provided the Ninja job is intended as a native macOS smoke test rather than a second universal-binary validation. This would reduce the Ninja job's architecture workload, but the expected time saving has not been measured.
+
+Do not change the root universal-binary setting: it affects the shipped macOS build configuration. Any architecture reduction should be scoped explicitly to the CI Ninja configure command and only after confirming the intended test coverage.
+
+### Recommended next investigation
+
+1. Confirm whether both macOS CI jobs are required to validate both architectures, or whether only the Xcode job needs to validate the universal binary.
+2. If Ninja is allowed to be a native-only smoke test, assess a CI-command-line override of `CMAKE_OSX_ARCHITECTURES=arm64`; do not alter the project-wide setting.
+3. Before adopting the change, compare equivalent Ninja builds and verify that the produced CI artifact is not used as a shipping universal binary.
+
+### Scope and limitations
+
+This investigation read the workflow matrix, root CMake architecture setting, both macOS job summaries, and their logs. It did not change the workflow or CMake configuration, did not run or rerun Actions, and did not measure a native-only build. The recommendation is conditional on the required CI coverage.

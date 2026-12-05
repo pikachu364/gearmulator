@@ -407,3 +407,36 @@ The decisive evidence remains the generated Unix Makefiles and verbose `preinsta
 ### Scope and limitations
 
 This was a read-only inspection of the listed source files and the workflow definition at the run's source commit. It did not inspect dependency source exhaustively, access the runner's generated Makefiles, execute a build, change build configuration, or start/rerun GitHub Actions. No performance improvement is claimed.
+
+
+## Twelfth investigation: macOS build-cache coverage in the workflow
+
+The macOS job steps from workflow run `47482727946` were reviewed to determine which cache mechanisms are actually available to the macOS builds.
+
+### Confirmed facts
+
+- Both macOS jobs run on fresh GitHub-hosted `macos-15-arm64` runners and check out the repository into a newly prepared workspace.
+- Both macOS jobs execute `Set up compiler cache` successfully through `mozilla-actions/sccache-action@v0.0.11`.
+- The macOS jobs do not execute either of the workflow's named build-directory cache steps: `Cache Visual Studio build directory` and `Cache Windows Ninja build directory`. Those steps are skipped on macOS.
+- The macOS jobs have no separate build-directory cache restore/save step in the recorded job-step list. Their configured cache mechanism is the sccache GitHub Actions cache backend.
+- The existing logs report zero sccache compile requests, zero executed requests, zero cache hits, and zero cache misses for both macOS jobs. The backend is identified as `ghac`, but no compiler data was requested or stored through sccache in these jobs.
+- The Windows build-directory cache steps are used by the relevant Windows jobs; this does not mean that the same build-directory cache is available to macOS.
+
+### Interpretation
+
+The current macOS workflow has no demonstrated effective build cache. The sccache backend is configured, but the compiler launcher path is not sending compilation requests to it. In addition, the macOS jobs do not restore a previously generated CMake build directory through the workflow's Windows-specific build-directory cache steps.
+
+Therefore, repeated macOS runs should not be assumed to benefit from either compiler-object reuse or a restored CMake build tree. This is consistent with the zero-request sccache statistics, but the logs do not quantify how much time a correctly functioning cache would save.
+
+Adding a broad build-directory cache immediately is not yet justified. CMake build trees can contain absolute paths, generator-specific state, and toolchain-dependent outputs; restoring them across incompatible runner or configuration changes can produce incorrect or fragile builds. Compiler caching should be made operational and measured first.
+
+### Recommended next steps
+
+1. Continue investigating why the generated macOS compile commands do not invoke sccache. This remains the first cache-related priority.
+2. Once nonzero compile requests are confirmed, compare cold and warm builds and record cache hits, misses, and elapsed build time.
+3. Only then evaluate a macOS-specific build-directory cache as a separate experiment, with cache keys scoped to the runner image, generator, architecture, compiler/toolchain, and relevant CMake configuration.
+4. Keep the Windows cache configuration separate; do not reuse Windows build-directory cache keys or contents for macOS.
+
+### Scope and limitations
+
+This was a read-only review of the recorded job-step summaries and complete logs for the two macOS jobs in run `47482727946`. It did not modify the workflow, change cache settings, run a build, or start/rerun GitHub Actions. No performance improvement is claimed.

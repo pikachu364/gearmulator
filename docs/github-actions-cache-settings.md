@@ -506,3 +506,44 @@ This requires access to the generated build directory from a future run or a sep
 ### Scope and limitations
 
 This investigation reviewed the existing Ninja job log, the workflow YAML, and the listed first-party CMake files at the run's source commit. It did not inspect the runner's generated `build.ninja`, exhaustively inspect all vendored/submodule CMake files, modify build settings, or run/rerun GitHub Actions. No performance improvement is claimed.
+
+
+## Fifteenth investigation: compare macOS and Linux sccache behavior in the same workflow run
+
+The complete logs and job-step summaries for all four Linux/macOS jobs in workflow run `47482727946` were compared. This checks whether the zero-request result is specific to Ninja or instead follows the macOS runner/configuration.
+
+### Confirmed facts
+
+- Both macOS jobs report zero sccache compile requests:
+  - `macos-15 (Ninja)`: zero requests, zero executions, zero hits, and zero misses.
+  - `macos-15 (default/Xcode)`: zero requests, zero executions, zero hits, and zero misses.
+- The Linux Ninja job successfully sent 2,351 compile requests to sccache. It recorded 1,013 cache hits (43.09%), 1,338 misses, zero compilation failures, and zero cache timeouts. It also recorded 92 cache write errors; these should be investigated separately before assuming every miss was reusable.
+- The Linux default-generator job successfully sent 2,354 compile requests. It recorded 1,050 hits (44.60%) and 1,304 misses, with zero compilation failures.
+- Both Linux jobs and both macOS jobs use the same workflow-level `SCCACHE_GHA_ENABLED=true` setting and the same `mozilla-actions/sccache-action@v0.0.11` action.
+- The Linux Ninja and Linux default-generator jobs pass the generator-independent CMake launcher variables. The macOS Ninja job passes those same variables. The macOS default/Xcode job instead passes `CMAKE_XCODE_ATTRIBUTE_C_COMPILER_LAUNCHER` and `CMAKE_XCODE_ATTRIBUTE_CXX_COMPILER_LAUNCHER`.
+- The job logs contain an initial sccache statistics report after the build and later zeroed statistics during/after cache-action cleanup. For this comparison, the initial post-build report is the meaningful one. In the macOS jobs, that initial report is already zero; this is not merely the later cleanup report.
+- The workflow job-step list shows that both macOS build steps completed successfully. The absence of sccache requests is therefore not explained by a skipped macOS build.
+
+### Interpretation
+
+The evidence changes the scope of the investigation:
+
+1. **It is not a Ninja-only failure.** Both macOS generators show zero requests.
+2. **sccache and the workflow cache backend can work in this repository.** Both Linux generators produce real compiler requests and cache hits in the same workflow run.
+3. **The failure is correlated with the macOS runner/configuration.** The common macOS factor is now more significant than the Ninja generator itself.
+
+This does not yet identify the precise macOS cause. Candidate areas include the actual compiler selected by CMake, how the CMake-generated build rules invoke that compiler on macOS, and runner environment differences. These are hypotheses, not confirmed causes.
+
+The Linux cache write errors (92 on Linux Ninja) are a separate finding. They did not prevent sccache from receiving requests or recording hits, but their cause and effect on cache population remain unverified.
+
+### Next diagnostic needed
+
+The next read-only comparison should establish the actual compiler identity and generated launcher commands for macOS versus Linux. The existing logs do not expose the generated `build.ninja` or Xcode project build rules, and the workflow run has no uploaded artifacts containing those files.
+
+A future diagnostic would need to preserve the generated build metadata (or print representative compile commands and resolved compiler paths) before the build directory is discarded. This must not be added or run without explicit authorization because it changes the workflow and would execute Actions.
+
+Until that evidence exists, do not change the macOS compiler, replace AppleClang, alter the cache backend, or modify optimization flags based only on the zero-request statistics.
+
+### Scope and limitations
+
+This was a read-only comparison of the four Linux/macOS job logs and their step summaries in run `47482727946`. It did not inspect runner-local generated build files, modify the workflow, run a build, or start/rerun GitHub Actions. The Linux and macOS elapsed times are not treated as a controlled performance benchmark because the runner environments differ.

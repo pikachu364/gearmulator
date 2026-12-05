@@ -1065,3 +1065,40 @@ The workflow edit is diagnostic-only. No build settings, source files, architect
 ### Portability correction
 
 A follow-up review caught that macOS ships BSD grep, which does not provide GNU grep's `--include` option. The diagnostic now enumerates generated `build.make` files with `find -print0` and passes them to `grep` through `xargs -0`. This preserves safe handling of paths containing spaces and avoids relying on a GNU-only grep option. The workflow and this note were committed with `[skip ci]`; no Action was run.
+
+
+## Thirtieth investigation: measure the macOS packaging change and inspect sccache activity
+
+Workflow run [47522956639](https://github.com/pikachu364/gearmulator/actions/runs/47522956639) (run #88) was inspected against the previous successful baseline [47482727946](https://github.com/pikachu364/gearmulator/actions/runs/47482727946) (run #85). Both runs completed all eight matrix jobs successfully.
+
+### Measured elapsed-time change
+
+- Previous workflow run #85: 05:13:40–09:12:40 UTC, approximately **3 h 59 min**.
+- New workflow run #88: 13:03:58–15:48:37 UTC, approximately **2 h 45 min**.
+- Overall workflow wall-clock time decreased by approximately **1 h 14 min**.
+- macOS 15 default/Unix Makefiles job:
+  - Previous: 05:13:43–09:12:39 UTC, approximately **3 h 59 min**.
+  - New: 13:04:03–15:06:45 UTC, approximately **2 h 03 min**.
+  - Job elapsed time decreased by approximately **1 h 56 min**.
+- In run #88, the Unix Makefiles job's `Pack` step was skipped as intended. The macOS Ninja job still completed `Pack` successfully in approximately 1 min 40 sec.
+
+The observed reduction is consistent with the earlier diagnosis: skipping CPack for the macOS Unix Makefiles job removed the roughly 2 h 12 min preinstall delay while retaining macOS packaging in the Ninja job. The comparison is between two real workflow runs, not a controlled benchmark; runner scheduling and other environmental variation may affect total elapsed time.
+
+### New sccache diagnostic evidence
+
+The new diagnostics also provide useful compiler-cache evidence:
+
+- macOS Unix Makefiles generated 28 `build.make` files. Its final sccache JSON statistics report **2,574 compile requests**, of which **2,572 were not cacheable** because the command used multiple `-arch` values while `SCCACHE_CACHE_MULTIARCH` was not set. Two requests were executed and recorded as cache misses; no cache errors were reported.
+- macOS Ninja's expanded command sample visibly contains `sccache /usr/bin/c++` commands, confirming that the generated commands include the launcher. However, its final sccache statistics still report **0 compile requests**. This discrepancy remains unresolved and should not be interpreted as successful cache use.
+- The Makefiles result shows that sccache is now receiving requests in that generator, but the current universal `arm64;x86_64` compile arguments make almost all requests non-cacheable under the current configuration.
+
+### Next investigation
+
+1. Investigate whether enabling sccache multi-architecture caching is appropriate for the macOS Makefiles build, including its compatibility and cache-key implications. Do not change it without checking the sccache version's documented behavior.
+2. Investigate why Ninja's expanded commands contain sccache while the queried sccache statistics remain at zero. Verify whether the build and statistics command address the same sccache client/server context.
+3. Keep the packaging optimization: the Makefiles job continues to validate that generator's build, while the Ninja job retains macOS packaging coverage.
+4. Compare another normal run before treating the measured wall-clock reduction as a stable long-term average.
+
+### Scope and limitations
+
+This review read the run summaries, all eight job summaries, and the two macOS job logs for run #88, and compared them with run #85. It did not rerun Actions, change build settings, enable multi-architecture caching, or claim that sccache is accelerating the macOS build. The documentation update is committed with `[skip ci]`.

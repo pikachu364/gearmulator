@@ -57,3 +57,43 @@ The logs alone do not identify the exact reason. Possible areas to verify are wh
 ## Scope and limitations
 
 This investigation reviewed the workflow YAML on `docs/github-actions-cache-settings`, the run summary, both macOS job step summaries, and the complete macOS job logs. The follow-up confirmed the exact zero-request statistics and the installed `sccache` executable, but did not inspect generated build files or project settings inside the runner. It did not modify build settings or establish a controlled before/after performance result. No claim is made that a proposed change will reduce build time until measured.
+
+
+## Second investigation: CMake configuration and macOS build cost
+
+The repository CMake files and the same two macOS job logs were inspected further.
+
+### Confirmed configuration
+
+- `CMakeLists.txt` sets `CMAKE_OSX_ARCHITECTURES` to `arm64;x86_64` for all Apple builds. The macOS runner is Apple Silicon, but the configured output is a universal binary containing both architectures.
+- `source/cmake/base.cmake` adds `-funroll-loops -Ofast -flto -fno-stack-protector` to Apple Release C and C++ flags.
+- For the Xcode generator, the same file additionally adds `-g` to Release C and C++ flags and configures `DEBUG_INFORMATION_FORMAT[variant=Release]` as `dwarf-with-dsym`.
+- The source comment explains that the Xcode path intentionally produces dSYM files for symbolication. It also records that applying `-g` to Make/Ninja builds with LTO caused plugin-bundle links to grow to roughly 30 minutes in the project's previous experience. This is a project comment, not a measurement from the current run.
+- The Ninja workflow configure command explicitly passes `CMAKE_C_COMPILER_LAUNCHER=sccache` and `CMAKE_CXX_COMPILER_LAUNCHER=sccache`.
+- The Xcode workflow configure command explicitly passes `CMAKE_XCODE_ATTRIBUTE_C_COMPILER_LAUNCHER=sccache` and `CMAKE_XCODE_ATTRIBUTE_CXX_COMPILER_LAUNCHER=sccache`, and also sets `CLANG_ENABLE_MODULES=NO`, `COMPILER_INDEX_STORE_ENABLE=NO`, and `CLANG_USE_RESPONSE_FILE=NO`.
+- Both builds use `cmake --build ... --config Release --parallel 3`.
+- Despite these explicit settings, both logs still report zero sccache compile requests.
+
+### What this establishes
+
+The earlier hypothesis that the workflow simply forgot to pass a compiler launcher is not supported: the actual logged configure commands do pass launcher settings for both generators.
+
+The Xcode generator has a documented limitation: CMake's normal `<LANG>_COMPILER_LAUNCHER` property is implemented for Makefile and Ninja generators, not Xcode. The Xcode-specific route relies on Xcode build settings. The sccache Xcode integration guidance documents a dedicated `C_COMPILER_LAUNCHER` setting and disables modules, index-store generation, and response files. The workflow already disables those three features, so the next question is whether the generated Xcode project actually contains and uses the launcher setting.
+
+For Ninja, the configure command uses the documented supported launcher mechanism. Zero requests therefore requires inspecting the generated Ninja compile rules or verbose compiler commands; the log evidence alone does not show why the launcher was bypassed.
+
+### macOS build-time factors
+
+The universal-binary setting means both arm64 and x86_64 slices are built even though the hosted runner is Apple Silicon. That is an intentional product-compatibility choice unless the CI job only needs a native-architecture test build.
+
+The Xcode Release path also includes LTO and dSYM generation. These can add significant link and symbol-processing work. The observed Xcode job duration (about 3 h 57 min) is consistent with investigating those stages, but this single run does not prove which stage consumed the time.
+
+### Updated next steps
+
+1. Inspect generated Ninja compile rules (for example, the generated `build.ninja` command lines) to confirm whether `sccache` prefixes each C/C++ compiler invocation.
+2. Inspect the generated Xcode project build settings for `C_COMPILER_LAUNCHER` and `CXX_COMPILER_LAUNCHER`; confirm from verbose `xcodebuild` output whether the compiler invocation is actually wrapped.
+3. Separate compile, link, and dSYM time from the job logs before changing build flags.
+4. Determine whether the macOS CI job must validate a universal binary. If not, benchmark a native arm64-only CI configuration as a separate non-release test path; do not change the shipping universal-binary configuration without confirming compatibility requirements.
+5. Keep LTO and dSYM settings unchanged until timing data shows which stage is the bottleneck.
+
+No build configuration was changed and no workflow was run or rerun during this investigation.

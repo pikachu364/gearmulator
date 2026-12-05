@@ -133,7 +133,7 @@ Do not change the root universal-binary setting: it affects the shipped macOS bu
 This investigation read the workflow matrix, root CMake architecture setting, both macOS job summaries, and their logs. It did not change the workflow or CMake configuration, did not run or rerun Actions, and did not measure a native-only build. The recommendation is conditional on the required CI coverage.
 
 
-## Fourth investigation: Xcode preinstall and packaging time
+## Fourth investigation: default-generator preinstall and packaging time
 
 The workflow step timestamps and the complete macOS job logs were inspected to separate compilation from packaging. The relevant workflow step is `Pack`, which runs `cmake -P scripts/pack.cmake`.
 
@@ -178,7 +178,7 @@ This investigation inspected the workflow YAML, job-step timestamps, the full Xc
 
 
 
-## Fifth investigation: visibility into the Xcode preinstall phase
+## Fifth investigation: visibility into the preinstall phase
 
 The full Xcode job log was checked around the long CPack interval, including a scan for build, generation, install, dSYM, and helper-tool messages.
 
@@ -205,3 +205,46 @@ The next practical decision is whether a diagnostic workflow change is acceptabl
 ### Scope and limitations
 
 This was a read-only reinspection of the existing Xcode job log and repository `scripts/pack.cmake`. It confirms the lack of intermediate log output, but cannot identify the underlying process or quantify repeated work. No source/build configuration was changed and no GitHub Actions workflow was run or rerun.
+
+
+
+## Sixth investigation: identify the actual macOS default generator
+
+The previous investigations referred to the `macos-15 (default)` job as an Xcode build. Rechecking the configure output shows that this was incorrect. The actual generator is **Unix Makefiles**, not Xcode. This correction supersedes the Xcode-specific interpretation in the second, fourth, and fifth investigations below.
+
+### Confirmed facts from the existing run
+
+- The workflow job is named `macos-15 (default)`, and its configure command does not specify `-G`.
+- The configure log explicitly prints `CMAKE_GENERATOR: Unix Makefiles`.
+- The log also prints `Identified Xcode Version: 16.4`. This only identifies the installed Xcode toolchain; it does not mean CMake selected the Xcode generator.
+- The configure command passes several `CMAKE_XCODE_ATTRIBUTE_*` variables, but CMake lists those variables as unused in its configure output. They therefore did not configure Xcode build settings for this job.
+- In `source/cmake/base.cmake`, the extra Release `-g` flags are explicitly conditional on `CMAKE_GENERATOR STREQUAL "Xcode"`. That condition is false for this job. The Xcode-specific dSYM path described in the source comment was therefore not enabled by this job.
+- The other macOS job explicitly uses the Ninja generator. Its log goes directly to `CPack: - Install project` and has no `Run preinstall target` message.
+- The default/Unix Makefiles job logs `Run preinstall target for: gearmulator`, then has the approximately 2 h 12 min silent interval before `Install project`.
+
+### Meaning for the long delay
+
+This changes the diagnosis substantially. The long interval is not an Xcode-specific preinstall problem. It is associated with CPack invoking the `preinstall` target in the Unix Makefiles build.
+
+Kitware's CMake maintainer explains that CPack invokes `preinstall` when the selected generator provides that target, and that the Makefile generators provide it; the target is intended for installation-related preparation such as relinking binaries for install-tree runtime paths. See the [CMake maintainer discussion](https://discourse.cmake.org/t/cpack-run-preinstall-target/10187).
+
+The Ninja job's lack of a preinstall phase, combined with the default job's long preinstall interval, is strong evidence that the generator-specific preinstall step is the relevant difference. It does not yet identify which target or dependency is being rebuilt, nor prove that the entire project is rebuilt.
+
+### Corrected interpretation of the earlier investigations
+
+- The job previously called the Xcode/default job should be called the **default/Unix Makefiles job**.
+- The Xcode-specific compiler-launcher attributes passed by the workflow are unused in that job. Therefore, the earlier statement that this job was testing the Xcode sccache integration was incorrect.
+- The Xcode-only `-g` and dSYM configuration in `source/cmake/base.cmake` does not apply to this job. Do not attribute its duration to Xcode dSYM generation.
+- The universal `arm64;x86_64` architecture setting still applies to both macOS jobs; that finding is unchanged.
+- The confirmed long interval remains in CPack's preinstall phase, but its likely area of investigation is now the Makefiles preinstall dependency graph, not an Xcode project target.
+
+### Recommended next investigation
+
+1. Inspect the generated Makefiles' `preinstall` target and its dependencies in the existing run's build directory, if those files can be retrieved without starting a new workflow.
+2. Determine whether the `preinstall` target rebuilds targets already built by the preceding `cmake --build ... --parallel 3` step, and identify the first out-of-date dependency.
+3. Compare the generated `preinstall` rules and install-related dependencies with the Ninja job's generated build graph.
+4. Do not change the generator, skip preinstall, or set a different `CPACK_CMAKE_GENERATOR` as a workaround until install-tree runtime-path correctness and package contents are verified.
+
+### Scope and limitations
+
+This correction was based on the existing default and Ninja job logs, `source/cmake/base.cmake`, the workflow YAML, and the CMake maintainer discussion linked above. It corrects the generator identification but does not expose the runner's generated Makefiles or identify the exact dependency responsible for the delay. No build settings were changed, and no GitHub Actions workflow was run or rerun.

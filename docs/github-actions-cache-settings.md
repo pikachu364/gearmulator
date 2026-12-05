@@ -659,3 +659,41 @@ The existing run did not preserve these files, and the workflow was not modified
 
 This was a read-only inspection of the existing workflow job log and current repository configuration. No workflow, compiler, optimization, LTO, or cache settings were changed. No Actions workflow was dispatched or rerun. No performance improvement is claimed.
 
+## Nineteenth investigation: trace CMake launcher configuration into the macOS Ninja build
+
+This investigation checked the exact workflow configure command, the top-level CMake ordering, the shared CMake settings, and the Ninja build output for job `145557204976` in run `47482727946`.
+
+### Confirmed facts
+
+- The workflow step runs:
+  `cmake -G Ninja -B .../build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache`.
+- The job log confirms `CMAKE_GENERATOR: Ninja`.
+- The CMake configure step succeeds and identifies AppleClang 17.0.0.17000013 for both C and C++.
+- The top-level `CMakeLists.txt` calls `project(gearmulator ...)`, then includes `source/cmake/base.cmake`, and later calls `add_subdirectory(source)`.
+- The inspected `source/cmake/base.cmake` does not unset or replace `CMAKE_C_COMPILER_LAUNCHER` or `CMAKE_CXX_COMPILER_LAUNCHER`.
+- The Ninja build log reports a total of 2,916 build steps and shows both C and C++ compilation tasks. The compiler diagnostics show `clang`/`clang++` output, but the non-verbose Ninja output does not reveal the full command line.
+- The shared Apple Release flags include `-flto`, in addition to `-Ofast` and other options. This is a confirmed build configuration detail, not evidence that LTO causes the missing sccache requests.
+
+### Interpretation
+
+A workflow-level omission of the launcher arguments is now unlikely: both language launcher variables are explicitly passed to the same Ninja configure invocation, before the project's source subdirectories and their targets are created. The inspected common CMake file does not clear those variables.
+
+This still does not prove that each generated target rule uses sccache. A target can set or override its own `C_COMPILER_LAUNCHER` or `CXX_COMPILER_LAUNCHER` property, and only the generated Ninja rules can establish the final command. The existing job log is not verbose enough to show those commands.
+
+The presence of `-flto` is worth retaining as context for later tests, but it cannot explain a zero request count by itself. The counter indicates that sccache did not record compile requests; it does not identify why the launcher was not reached.
+
+### Current conclusion
+
+The remaining key distinction is:
+
+- **Launcher absent from generated compile rules:** investigate target property overrides or how the CMake launcher properties are initialized.
+- **Launcher present in generated compile rules:** investigate whether the command invokes a different sccache executable/server than the one whose statistics are printed, or whether the generated command bypasses the expected wrapper.
+
+### Next evidence required
+
+The existing workflow did not retain `build/build.ninja`, `CMakeCache.txt`, or verbose compile commands as artifacts. A future diagnostic run would need to inspect at least one generated C rule and one C++ rule, and record the resolved sccache executable path/server context. This requires a separately authorized workflow diagnostic change and run; neither was performed here.
+
+### Scope and limitations
+
+Read-only inspection only. No CMake, workflow, compiler, LTO, optimization, or cache configuration was changed. No Actions workflow was dispatched or rerun. No cache-performance improvement is claimed.
+

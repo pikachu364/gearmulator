@@ -697,3 +697,44 @@ The existing workflow did not retain `build/build.ninja`, `CMakeCache.txt`, or v
 
 Read-only inspection only. No CMake, workflow, compiler, LTO, optimization, or cache configuration was changed. No Actions workflow was dispatched or rerun. No cache-performance improvement is claimed.
 
+## Twentieth investigation: verify CMake launcher semantics and inspect the repository-side configuration
+
+This pass continued with GitHub-hosted source and log inspection only. No workflow run was started.
+
+### Confirmed facts
+
+- The repository root calls `project(gearmulator ...)`, then includes `source/cmake/base.cmake`, and only afterwards adds `source/`. The CI command-line `-D` launcher variables therefore exist before the project's own build targets are declared.
+- The inspected first-party CMake files include the root `CMakeLists.txt`, `source/CMakeLists.txt`, `source/cmake/base.cmake`, `source/3rdparty/CMakeLists.txt`, `source/framework/CMakeLists.txt`, `source/cpu/CMakeLists.txt`, the four product-level CMakeLists files, and selected JUCE/framework/product CMake files. No explicit `CMAKE_C_COMPILER_LAUNCHER`, `CMAKE_CXX_COMPILER_LAUNCHER`, `C_COMPILER_LAUNCHER`, or `CXX_COMPILER_LAUNCHER` assignment was found in those inspected files.
+- The repository's `.gitmodules` identifies JUCE and several other dependencies as submodules. Their contents are not included in the parent repository's ordinary Git tree, so the first-party source inspection does not cover every dependency CMake file.
+- The macOS Ninja log shows that `mozilla-actions/sccache-action@v0.0.11` downloaded and installed sccache 0.21.0 for `aarch64-apple-darwin`, and set `SCCACHE_PATH=/Users/runner/hostedtoolcache/sccache/0.21.0/arm64/sccache`.
+- The configure command uses the bare command name `sccache` for both compiler launchers, while the statistics step invokes the absolute `SCCACHE_PATH`. The job log does not print the result of resolving `sccache` through `PATH`, so it does not prove that both forms resolve to the same executable.
+- CMake's official documentation states that `CMAKE_<LANG>_COMPILER_LAUNCHER` initializes the corresponding target property when each target is created, and that the Ninja generator uses this property to run the launcher. The documented behavior matches the workflow's intended configuration.
+- The upstream sccache README lists Clang among supported compilers and documents macOS installation. It does not explicitly certify AppleClang 17 as a separately tested compiler/version combination.
+
+### Interpretation and remaining hypotheses
+
+The first-party project CMake files inspected so far do not reveal a global launcher reset. The CMake command-line configuration and generator support are both consistent with sccache being used. This makes a simple workflow argument omission or a general lack of Ninja support unlikely.
+
+A concrete, testable remaining possibility is an executable-resolution mismatch: the generated Ninja rule may invoke the first `sccache` found on `PATH`, while the statistics step queries the binary at `SCCACHE_PATH`. The current log does not establish whether these are the same file. This is only a hypothesis; the build's success does not identify which executable was invoked.
+
+Another unresolved area is target-level configuration inside dependency submodules, especially JUCE. The parent repository's source tree does not contain those submodule files, and the available run did not preserve generated Ninja rules or a CMake trace. No submodule override has been established.
+
+### Current conclusion
+
+The evidence still points to a failure to reach the sccache instance whose statistics are printed, rather than to an established AppleClang incompatibility. The exact cause remains unproven.
+
+### Next useful evidence
+
+A diagnostic run would need to report, from the same shell environment used by the build:
+
+- `command -v sccache` and the resolved executable's canonical path/version;
+- `SCCACHE_PATH` and its canonical path/version;
+- the generated C and C++ Ninja compile rules (or a small representative sample);
+- optionally a CMake trace focused on launcher-related assignments.
+
+These checks would distinguish executable mismatch from target-property or generated-rule issues. They require a workflow diagnostic change and a run, so they remain outside the read-only work completed here.
+
+### Scope and limitations
+
+No workflow or build configuration was changed. No Actions workflow was dispatched or rerun. No performance improvement is claimed.
+

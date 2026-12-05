@@ -811,3 +811,50 @@ For the Ninja job, the missing evidence is still the generated `build.ninja` com
 ### Scope and limitations
 
 This pass inspected existing GitHub workflow files, the two macOS job logs, repository CMake configuration, and official CMake documentation. The macOS default-generator workflow configuration was corrected, but no build was run to validate the change. No GitHub Actions workflow was dispatched or rerun. No build-time improvement is claimed.
+
+## Twenty-third investigation: macOS Ninja records real compile work but no sccache requests
+
+The existing macOS Ninja job log was examined more closely, and the repository's GitHub macOS presets were compared with the workflow.
+
+### Confirmed facts
+
+- The macOS Ninja job (145557204976) reports a Ninja build of 2,916 steps, including C and C++ compilation.
+- The build log contains normal compiler output, including AppleClang warnings, so compilation did take place.
+- The final sccache statistics report zero compile requests, zero executed requests, zero cache hits, and zero cache misses. This is not merely a cold cache: a cold cache would still record requests and misses if compiler invocations passed through sccache.
+- The workflow configures Ninja with the generic CMAKE_C_COMPILER_LAUNCHER=sccache and CMAKE_CXX_COMPILER_LAUNCHER=sccache variables.
+- The repository's github-macOS and github-macOS-Ninja configure presets instead named ccache as their launcher. The checked-in GitHub Actions workflow does not invoke these presets; it configures CMake directly. The preset values were nevertheless stale/inconsistent with the workflow's sccache setup.
+- The existing log does not contain expanded Ninja compile commands or the generated build.ninja launcher rules. The compiler warnings alone cannot establish whether sccache was in the command path.
+
+### Interpretation
+
+The evidence confirms that the macOS Ninja build performed substantial compilation while the sccache instance queried at the end saw no compile requests. This strongly indicates that the compiler invocations did not reach that sccache instance. It does not yet identify why.
+
+The next diagnostic must distinguish among:
+- generated Ninja rules missing the launcher;
+- a launcher executable resolution mismatch;
+- compiler commands using a different path or wrapper;
+- another target-level or generator-specific configuration issue.
+
+The stale preset values were corrected for consistency, but that change alone does not affect the existing workflow because the workflow does not use those presets.
+
+### Changes made
+
+1. Added a diagnostic step restricted to the macOS Ninja matrix job. It records:
+   - the sccache executable resolved through PATH;
+   - canonical paths, file metadata, and SHA-256 hashes for that executable and SCCACHE_PATH;
+   - the installed sccache version;
+   - matching launcher lines from build.ninja;
+   - a small sample of expanded Ninja compile commands containing sccache, if present.
+2. Updated both GitHub macOS configure presets to use sccache instead of ccache.
+
+Files:
+- .github/workflows/cmake.yml
+- CMakePresets.json
+
+### Next investigation
+
+When an authorized future workflow run is available, compare the generated rule and expanded command samples with the executable-resolution output. If the generated commands contain no sccache launcher, inspect CMake target properties and dependency setup. If they do contain it, compare the actual executable path and hashes with SCCACHE_PATH, then inspect sccache's server/log context.
+
+### Scope and limitations
+
+This pass inspected the existing macOS Ninja job log, workflow configuration, CMake presets, and the parent repository's CMake files. Diagnostic instrumentation and preset consistency changes were committed, but the workflow was not run. No claim is made that the Ninja sccache issue is fixed or that build time has improved. No GitHub Actions workflow was dispatched or rerun.

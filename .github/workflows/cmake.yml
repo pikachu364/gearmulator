@@ -127,6 +127,9 @@ jobs:
       shell: bash
       run: ${SCCACHE_PATH} --show-stats
 
+    # Package once on macOS with Ninja; skip the duplicate, very slow default-generator Pack.
+    # This does not change the build matrix or CodeQL source analysis.
     - name: Pack
+      if: runner.os != 'macOS' || matrix.cmake_generator == 'Ninja'
       working-directory: ${{github.workspace}}/build
       run: cmake -P ${{github.workspace}}/scripts/pack.cmake

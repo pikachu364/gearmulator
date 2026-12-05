@@ -175,3 +175,33 @@ This also changes the priority of the earlier performance investigation: underst
 ### Scope and limitations
 
 This investigation inspected the workflow YAML, job-step timestamps, the full Xcode and Ninja job logs, and `scripts/pack.cmake`. It identified the long Xcode preinstall interval but did not inspect the generated Xcode project inside the hosted runner, identify the internal operation responsible for the delay, or measure a proposed fix. No build settings were changed, and no GitHub Actions workflow was run or rerun.
+
+
+
+## Fifth investigation: visibility into the Xcode preinstall phase
+
+The full Xcode job log was checked around the long CPack interval, including a scan for build, generation, install, dSYM, and helper-tool messages.
+
+### Confirmed observations
+
+- The Xcode build log reaches its final 100% build progress at approximately 06:51:58 UTC.
+- CPack starts its preinstall phase at approximately 06:58:41 UTC.
+- The full job log contains no intermediate progress output from CPack between that preinstall-start message and the next message, `Install project: gearmulator`, at approximately 09:10:59 UTC.
+- The same log therefore provides no evidence of which individual targets, commands, or processes account for the approximately 2 h 12 min interval.
+- The repository's `scripts/pack.cmake` invokes CPack directly with `cpack -G ZIP`; it does not explicitly invoke a second build command itself.
+
+### Interpretation
+
+The previous finding is now more precisely bounded: the delay is inside the CPack-triggered preinstall operation, but the available hosted-runner log is silent while that operation runs. The fact that the normal Build step had already reached 100% does not, by itself, prove that preinstall repeats the same work; CPack may invoke additional generator-specific work needed before installation.
+
+There is not enough evidence to attribute the delay to a particular target, dSYM generation, VST3 helper, or duplicate compilation. Those remain unverified possibilities. Changing build flags or skipping preinstall based on the current log would be premature.
+
+### Next diagnostic needed
+
+A future diagnostic run would need to preserve and inspect the generated Xcode build directory and capture the actual commands/process activity invoked for the `preinstall` target (for example, the generated target dependency information and verbose Xcode build output). This investigation did not run Actions, so those generated runner-side files are not available through the repository source.
+
+The next practical decision is whether a diagnostic workflow change is acceptable under the no-run constraint. Until then, keep the build and packaging configuration unchanged.
+
+### Scope and limitations
+
+This was a read-only reinspection of the existing Xcode job log and repository `scripts/pack.cmake`. It confirms the lack of intermediate log output, but cannot identify the underlying process or quantify repeated work. No source/build configuration was changed and no GitHub Actions workflow was run or rerun.

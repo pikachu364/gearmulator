@@ -132,7 +132,7 @@ jobs:
 
         echo "=== expanded compile command samples ==="
         ninja -C build -t commands > "$RUNNER_TEMP/ninja-commands.txt"
-        grep -m 5 -E 'sccache.*clang' "$RUNNER_TEMP/ninja-commands.txt" || true
+        grep -m 10 -E 'sccache' "$RUNNER_TEMP/ninja-commands.txt" || true
 
     - name: Build (Windows)
       if: runner.os == 'Windows'

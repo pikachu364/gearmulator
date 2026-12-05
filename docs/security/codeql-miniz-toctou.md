@@ -128,3 +128,35 @@ CMake のターゲット依存関係を確認した。
 - [PR #15](https://github.com/pikachu364/gearmulator/pull/15)
 - [対象ファイル miniz.c](https://github.com/pikachu364/gearmulator/blob/author-updates/source/3rdparty/jdtools/miniz.c)
 - CodeQL Rule: `cpp/toctou-race-condition`
+
+
+## 追加調査（2026-12-05）：Jade側のインポート経路
+
+Jade プラグイン側の呼び出し元まで追跡した。
+
+- `source/ronaldo/jade/jadeJucePlugin/JadePatchManager.cpp`
+  - `PatchManager::parseFileData()` が `jadeLib::jdImport::importPatches(_data)` を呼ぶ。
+  - 引数はファイルパスではなく、既に読み込まれたバイト列 `_data`。
+- `source/ronaldo/jade/jadeLib/jdImport.cpp`
+  - SVZ形式は先頭のマジック値 `SVZa` で判定される。
+  - `readContainer()` がバイト列を `std::string` / `std::istringstream` に変換し、`ReadSVZ` に渡す。
+  - ZIPアーカイブファイルを作成・削除する処理はこの経路にない。
+- `source/3rdparty/jdtools/CMakeLists.txt`
+  - `jdtools` に含まれるのは変換処理、SVZ reader/writer、`miniz.c` 等。CLIフロントエンドは意図的に除外され、Jade側アダプターが関数を直接利用する構成。
+- `source/3rdparty/jdtools/SVZ.cpp`
+  - 確認できた miniz 呼び出しは CRC32、メモリ圧縮、メモリ展開に限定される。
+
+### このラウンドの結論
+
+確認した Jade のインポート経路は、ファイルを読み込んだ後のメモリ上のデータを処理する。CodeQL が警告しているファイルベースの ZIP 作成 API へ到達する呼び出しは、この経路では見つからなかった。
+
+したがって、**Jade の通常のパッチインポート処理についても、今回の TOCTOU 警告が実行される経路は確認できていない**。ただし、GitHub のコード検索 API は引き続き `incomplete_results=true` であり、検索結果0件を全ソースの不存在証明には使わない。今回の結論は、実際に確認した CMake 構成・Jade import 呼び出し経路・SVZ 実装の範囲に限定する。
+
+### 判断
+
+- 88emuPlayer は確認済み CMake 依存上 `jdtools` をリンクしない。
+- Jade は `jdtools` をリンクするが、確認したパッチインポート経路は miniz のメモリ API のみを利用する。
+- CodeQL の警告対象関数自体は miniz.c に残るため、ライブラリ単体の実装上の問題は解消していない。
+- 現時点で、アプリケーション側に修正を必要とする到達可能な呼び出し経路は確認できない。
+
+**結論：ソース変更は行わない。** CodeQL の警告を消す目的だけで miniz.c を改変する必要性は、現時点の調査では認められない。

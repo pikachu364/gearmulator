@@ -74,6 +74,30 @@ GitHub のコード検索 API でも対象関数の呼び出しを検索した�
 
 したがって、**現段階ではコード修正を行わない判断を維持する**。警告を消すだけの修正は不要。今後、ZIP API の呼び出し元が見つかった場合、または外部からその API が呼び出される設計であることが確認された場合に、改めて修正要否を判断する。
 
+
+## 追加調査（2026-12-05）：88emu とのリンク関係
+
+CMake のターゲット依存関係を確認した。
+
+- `source/3rdparty/CMakeLists.txt`：`jdtools` は `SYNTH_JADE` が有効な場合に追加される。
+- `source/ronaldo/jade/jadeLib/CMakeLists.txt`：`jadeLib` は `jdtools` をリンクする。
+- `source/ronaldo/88emu/88emuplayer/CMakeLists.txt`：88emuPlayer がリンクするのは `88lib`、JUCE 関連ライブラリ等で、`jadeLib` / `jdtools` は含まれていない。
+- `source/ronaldo/88emu/88lib/CMakeLists.txt`：88lib のリンク依存にも `jadeLib` / `jdtools` は含まれていない。
+- `source/ronaldo/88emu/CMakeLists.txt`：88emuPlayer、88emuClapHeadless、88lib を別ターゲットとして構成している。
+
+### ここから判断できること
+
+今回確認した CMake 構成では、CodeQL 警告のある `miniz.c` は Jade のパッチ変換ライブラリ `jdtools` 側に属し、**88emuPlayer のリンク依存には入っていない**。したがって、88emuPlayer の実行ファイルにこの miniz 実装が取り込まれる経路は、確認した CMake 依存関係上は見つからない。
+
+一方、Jade を有効にしたビルドでは `jadeLib -> jdtools -> miniz.c` の依存が成立する。よって「リポジトリ全体として脆弱コードが使われていない」とは言えず、Jade 側で ZIP API が呼ばれるかどうかは別途確認が必要。
+
+### 判断の更新
+
+- 88emuPlayer に関しては、確認したターゲット依存関係上、今回の miniz TOCTOU 警告が実行ファイルに影響する可能性は低い。
+- Jade 製品／JadeTestConsole については、miniz がリンクされるため、未解決。
+- したがって、88emuPlayer のためだけに miniz.c を変更する必要性は、さらに低いと判断する。
+- Jade 側の ZIP API 呼び出し有無を確認するまでは、リポジトリ全体の修正要否は確定しない。
+
 ## 本家コードとの関係
 
 調査メモでは、本家 `dsp56300/gearmulator` にも同じ処理が存在すると確認されている。今回のPRで新たに導入された独自処理ではなく、取り込まれた miniz ライブラリに由来する問題と考えられる。

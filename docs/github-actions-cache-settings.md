@@ -310,3 +310,37 @@ Do not skip `preinstall`, change the packaging generator, or alter install rules
 ### Scope and limitations
 
 This was a read-only check of the run-specific artifact endpoint, repository artifact metadata, and the workflow YAML at the exact source commit. No artifact was downloaded because none belongs to the target run. No workflow or build configuration was changed, and no GitHub Actions workflow was started or rerun.
+
+
+
+## Ninth investigation: project-defined dependencies reachable from preinstall
+
+The CMake source was inspected for a project-defined `preinstall` target, install rules, runtime-path overrides, and custom targets that are dependencies of installed plugin targets. The existing Unix Makefiles job log was also checked for the timing of the changelog-generation command.
+
+### Confirmed facts
+
+- No project-defined `add_custom_target(preinstall ...)` or equivalent `preinstall` rule appears in the inspected project CMake files. The `preinstall` message is emitted by CPack for the Unix Makefiles generator.
+- On Apple platforms, `source/cmake/juce.cmake` contains install rules for per-product VST3, AU, and CLAP plugin targets. VST2 is conditional on the SDK; LV2 is disabled by default in the inspected configuration. These rules make the plugin targets relevant to the generated install/preinstall machinery, but do not reveal the generated dependency graph.
+- `source/cmake/macsetup.cmake` installs generated setup scripts as files; it does not define a build target named `preinstall`.
+- `source/cmake/changelog.cmake` defines a custom command that runs `changelogGenerator` to create `doc/changelog_split/changelog_Osirus.txt`, and a `tus_genChangelogs` target depending on that output. `tus_registerChangelog()` attaches that target as a dependency of registered product targets.
+- The existing default/Unix Makefiles log shows `changelogGenerator` built at approximately 05:22:34 UTC and `Generating per-product changelogs` at approximately 05:23:36 UTC. CPack does not begin its preinstall phase until approximately 06:58:41 UTC.
+- The inspected root CMake file and helper files do not set an explicit `CMAKE_INSTALL_RPATH`, `CMAKE_BUILD_WITH_INSTALL_RPATH`, or `CMAKE_SKIP_RPATH` override. This statement is limited to the files inspected; it is not a repository-wide proof that no dependency sets such properties.
+- Kitware's CMake maintainer explains that CPack invokes `preinstall` when the selected generator provides it; for Makefile generators it is intended for installation-related relinking to install-tree runtime paths. The maintainer also notes that an up-to-date build should not trigger a full rebuild through this target. See [the CMake maintainer explanation](https://discourse.cmake.org/t/cpack-run-preinstall-target/10187). The [CMake CPack documentation](https://cmake.org/cmake/help/latest/module/CPack.html) describes packaging from files installed through `install()`.
+
+### Interpretation
+
+The source confirms that the generated preinstall machinery can be associated with numerous plugin install targets. It also exposes one shared custom dependency, `tus_genChangelogs`, reachable from registered product targets.
+
+However, the changelog-generation step already appears in the normal Build log roughly 95 minutes before CPack starts preinstall. That makes it an unlikely explanation for the full 2 h 12 min interval, although the available log does not prove whether it was revisited or skipped during preinstall.
+
+The reviewed source does not identify a custom command that would explain a two-hour operation, and it does not show that every installed plugin is rebuilt. The Kitware explanation describes the purpose of the generator-provided target, not proof of which commands ran in this particular job. The generated Makefiles remain necessary to resolve the actual dependency chain.
+
+### Next diagnostic needed
+
+The next useful evidence is still the runner-generated Unix Makefiles dependency graph and command output for `preinstall`. In particular, it must show which targets are prerequisites, whether any target is considered out of date, and whether any link or custom command is executed again. If a future diagnostic build is approved, preserve the generated Makefiles and relevant `CMakeFiles/*/build.make` files and capture a verbose `preinstall` invocation. No such workflow change is made here.
+
+Do not skip `preinstall` or alter plugin install rules based on the source-level findings alone. Verify package contents and install-tree runtime paths before considering a packaging change.
+
+### Scope and limitations
+
+This investigation read the root CMake configuration, source CMake configuration, JUCE install helper, export helper, base settings, macOS setup helper, changelog helper, packaging script, and the existing default-generator job log. It found source-level install relationships but did not have access to the generated Makefiles or execute the `preinstall` target. No build configuration was changed, and no GitHub Actions workflow was started or rerun.

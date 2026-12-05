@@ -281,3 +281,32 @@ The `pack.cmake` script itself does not contain an explicit duplicate build comm
 ### Scope and limitations
 
 This investigation was read-only. It inspected repository CMake source and the existing workflow logs, but the generated runner-side Makefiles were not available in the checked-in source. It therefore narrows the next diagnostic target without identifying the specific slow dependency. No build configuration was changed, and no GitHub Actions workflow was run or rerun.
+
+
+
+## Eighth investigation: availability of the generated preinstall dependency graph
+
+The artifact list for the exact workflow run and the workflow definition at the run's source commit were checked to determine whether the runner-generated Makefiles could be recovered without starting another workflow.
+
+### Confirmed facts
+
+- The run-specific GitHub Actions artifacts endpoint for run `47482727946` returns `total_count: 0` and an empty artifact list.
+- The repository-wide artifact list contains three artifacts, but all three belong to a different run (`43197272221`). None belongs to run `47482727946`.
+- The workflow file `.github/workflows/cmake.yml` at source commit `9f9a0dd700411f74b828a7654b7c0c12af9faff4` contains no `actions/upload-artifact` step. Its only cache actions are Windows build-directory caches; the macOS build directory is not preserved by an artifact-upload step.
+- The workflow's `Pack` step invokes `cmake -P scripts/pack.cmake` after the normal build. The generated Makefiles and generated `cmake_install.cmake` files are runner-side build outputs, not repository source files.
+
+### Result
+
+The generated Unix Makefiles dependency graph from the target run cannot be retrieved from GitHub Actions artifacts. Consequently, this investigation cannot trace the `preinstall` target to its concrete dependencies or identify the operation responsible for the approximately 2 h 12 min delay.
+
+This is an evidence limitation, not evidence that the preinstall target has no dependencies or that the build directory was never generated. The existing logs and source-level `install(TARGETS ...)` declarations remain insufficient to identify which targets were rebuilt.
+
+### Next diagnostic needed
+
+To identify the dependency chain, a future workflow revision would need to preserve diagnostic outputs from the macOS default-generator job, at minimum the generated top-level `Makefile`, `CMakeFiles/Makefile2`, relevant `CMakeFiles/*/build.make` files, and generated `cmake_install.cmake` files. A focused diagnostic log of the `preinstall` target would also help. Such a workflow change has **not** been made in this investigation and would require explicit approval. Under the current no-run constraint, there is no way to generate those runner-side files retroactively for run 85.
+
+Do not skip `preinstall`, change the packaging generator, or alter install rules based on the currently available evidence. First obtain the generated dependency graph and verify package contents and install-tree runtime paths.
+
+### Scope and limitations
+
+This was a read-only check of the run-specific artifact endpoint, repository artifact metadata, and the workflow YAML at the exact source commit. No artifact was downloaded because none belongs to the target run. No workflow or build configuration was changed, and no GitHub Actions workflow was started or rerun.

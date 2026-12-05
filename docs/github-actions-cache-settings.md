@@ -440,3 +440,36 @@ Adding a broad build-directory cache immediately is not yet justified. CMake bui
 ### Scope and limitations
 
 This was a read-only review of the recorded job-step summaries and complete logs for the two macOS jobs in run `47482727946`. It did not modify the workflow, change cache settings, run a build, or start/rerun GitHub Actions. No performance improvement is claimed.
+
+
+## Thirteenth investigation: why macOS sccache records zero compiler requests
+
+The two macOS job logs and the CMake configuration at the run's source commit were compared. This investigation separates a confirmed generator-specific configuration error from the still-unexplained zero-request result in the Ninja job.
+
+### Confirmed facts
+
+- The Unix Makefiles configure command passes `CMAKE_XCODE_ATTRIBUTE_C_COMPILER_LAUNCHER=sccache` and `CMAKE_XCODE_ATTRIBUTE_CXX_COMPILER_LAUNCHER=sccache`. These are Xcode generator attributes, while the configure log confirms that the actual generator is `Unix Makefiles`. They do not configure the Makefiles generator's compiler launcher.
+- The Ninja configure command passes the generator-independent variables `CMAKE_C_COMPILER_LAUNCHER=sccache` and `CMAKE_CXX_COMPILER_LAUNCHER=sccache`. This is the appropriate CMake configuration form for Ninja.
+- Despite those Ninja launcher arguments, the Ninja job reports zero sccache compile requests, zero executed requests, zero cache hits, and zero cache misses.
+- The Ninja build log shows a large build with 2,916 steps. The tail of the log includes many expensive plugin-bundle and executable link steps. sccache is a compiler cache; it does not cache the linker or make link-time optimization itself disappear.
+- The inspected Apple Release configuration appends `-Ofast -flto -fno-stack-protector` to both C and C++ Release flags. The source comments specifically warn that Makefile/Ninja Release builds with inline DWARF and LTO can make plugin-bundle linking very expensive. The `-g` addition is gated to the Xcode generator.
+- The build log's zero-request statistics alone do not prove that no compilation occurred: the Ninja output contains build steps, but the available log does not expose the generated compile command lines or the final target-level launcher properties.
+
+### Interpretation
+
+There are two separate findings:
+
+1. **Unix Makefiles:** the workflow supplies Xcode-only launcher attributes to a non-Xcode generator. This is a confirmed configuration mismatch and explains why that job cannot rely on those arguments to activate sccache.
+2. **Ninja:** the workflow supplies the correct CMake launcher variables, but sccache still sees no compile requests. The available evidence does not yet identify why. Possibilities include a target-level override, a compile rule that does not inherit the launcher property, or the logged build steps being dominated by link actions after compilation. These remain hypotheses until the generated Ninja rules or actual compiler command lines are inspected.
+
+Separately, the Ninja log demonstrates that link steps are a substantial part of the workload. Even a functioning sccache would only accelerate cacheable compilation; it would not directly cache the many plugin links or eliminate the cost of `-flto`. Therefore, sccache alone should not be presented as a solution to the overall macOS build duration.
+
+### Next diagnostic needed
+
+Before changing the workflow, inspect the generated `build.ninja` compile rules and CMake target properties for representative C and C++ targets. Verify whether the actual compile command begins with the sccache executable. If the launcher is present, capture a verbose compile invocation and the corresponding sccache statistics; if it is absent, trace where the launcher property is lost or overridden. In parallel, measure compile time and link time separately to quantify the benefit ceiling of compiler caching.
+
+Do not change the workflow, remove `-flto`, or bypass packaging based on this investigation alone. No configuration change is proposed as part of this read-only step.
+
+### Scope and limitations
+
+This investigation used the complete logs for the two macOS jobs in run `47482727946` and inspected `CMakeLists.txt` and `source/cmake/base.cmake` at source commit `9f9a0dd700411f74b828a7654b7c0c12af9faff4`. The runner's generated `build.ninja`, compile commands, and live target properties are not available from the logs. No workflow or source configuration was changed, and no GitHub Actions workflow was started or rerun.

@@ -980,3 +980,25 @@ This was a read-only review of the existing workflow run logs, `.github/workflow
 - https://cmake.org/cmake/help/latest/prop_tgt/LANG_COMPILER_LAUNCHER.html
 
 The generated `build.ninja` rules and actual expanded compiler commands from the runner remain unavailable until the existing diagnostic step is run. No workflow was dispatched or rerun. No source, workflow, architecture, optimization, or cache configuration was changed. No performance improvement is claimed.
+
+
+## Twenty-seventh investigation: make the Ninja expanded-command diagnostic compiler-name independent
+
+The diagnostic false-negative identified in the twenty-fifth investigation was corrected in the macOS Ninja workflow step.
+
+### Change made
+
+- The expanded-command sample previously required the text `sccache.*clang`.
+- The filter now matches `sccache` alone and prints up to ten matching expanded commands.
+- This allows the diagnostic to show commands where the compiler driver is represented as `/usr/bin/cc`, `/usr/bin/c++`, or another path rather than a literal `clang` token.
+- The generated `build.ninja` rule check was not changed.
+
+Workflow file: `.github/workflows/cmake.yml`
+
+### Expected diagnostic benefit
+
+An empty expanded-command sample will be less likely to be caused solely by the compiler executable's spelling. It still does not prove that no launcher is present unless the actual generated commands are available for inspection.
+
+### Scope and limitations
+
+This is a diagnostic-only workflow edit. It does not change compiler flags, architectures, build targets, cache settings, or packaging. The workflow was not dispatched or rerun, so the revised diagnostic has not been validated on a runner. The commit message includes `[ci skip]`.

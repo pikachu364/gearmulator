@@ -143,7 +143,7 @@ jobs:
         grep -E '^CMAKE_(C|CXX)_(COMPILER|COMPILER_LAUNCHER):' build/CMakeCache.txt || true
 
         echo "=== generated Makefiles containing sccache ==="
-        if grep -R -l --include=build.make 'sccache' build/CMakeFiles > "$RUNNER_TEMP/makefiles-with-sccache.txt"; then
+        if find build/CMakeFiles -name build.make -print0 | xargs -0 grep -l 'sccache' > "$RUNNER_TEMP/makefiles-with-sccache.txt"; then
           echo "Makefiles with sccache: $(wc -l < "$RUNNER_TEMP/makefiles-with-sccache.txt" | tr -d ' ')"
         else
           echo "Makefiles with sccache: 0"
@@ -151,7 +151,7 @@ jobs:
         echo "Total generated build.make files: $(find build/CMakeFiles -name build.make | wc -l | tr -d ' ')"
 
         echo "=== representative generated compiler command lines ==="
-        grep -R -n -m 1 --include=build.make 'sccache' build/CMakeFiles > "$RUNNER_TEMP/makefiles-sccache-rules.txt" || true
+        find build/CMakeFiles -name build.make -print0 | xargs -0 grep -n -m 1 'sccache' > "$RUNNER_TEMP/makefiles-sccache-rules.txt" || true
         sed -n '1,10p' "$RUNNER_TEMP/makefiles-sccache-rules.txt"
 
     - name: Build (Windows)

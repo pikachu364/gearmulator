@@ -134,6 +134,26 @@ jobs:
         ninja -C build -t commands > "$RUNNER_TEMP/ninja-commands.txt"
         grep -m 10 -E 'sccache' "$RUNNER_TEMP/ninja-commands.txt" || true
 
+    - name: Diagnose sccache launcher (macOS Unix Makefiles)
+      if: matrix.cmake_generator == 'default' && runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "=== CMake compiler and launcher cache entries ==="
+        grep -E '^CMAKE_(C|CXX)_(COMPILER|COMPILER_LAUNCHER):' build/CMakeCache.txt || true
+
+        echo "=== generated Makefiles containing sccache ==="
+        if grep -R -l --include=build.make 'sccache' build/CMakeFiles > "$RUNNER_TEMP/makefiles-with-sccache.txt"; then
+          echo "Makefiles with sccache: $(wc -l < "$RUNNER_TEMP/makefiles-with-sccache.txt" | tr -d ' ')"
+        else
+          echo "Makefiles with sccache: 0"
+        fi
+        echo "Total generated build.make files: $(find build/CMakeFiles -name build.make | wc -l | tr -d ' ')"
+
+        echo "=== representative generated compiler command lines ==="
+        grep -R -n -m 1 --include=build.make 'sccache' build/CMakeFiles > "$RUNNER_TEMP/makefiles-sccache-rules.txt" || true
+        sed -n '1,10p' "$RUNNER_TEMP/makefiles-sccache-rules.txt"
+
     - name: Build (Windows)
       if: runner.os == 'Windows'
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 2

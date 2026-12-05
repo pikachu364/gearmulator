@@ -1031,3 +1031,32 @@ After both generator diagnostics are present, one controlled CMake workflow run 
 ### Scope and limitations
 
 This was a read-only review of the current CMake workflow and the existing investigation record. No workflow, source file, or build setting was changed. No GitHub Actions run or rerun was started. The generated build files from a hosted runner remain unavailable, so the actual launcher invocation is still unverified.
+
+
+## Twenty-ninth investigation: add read-only sccache diagnostics for macOS Unix Makefiles
+
+The macOS default-generator job was reviewed to add the missing diagnostic coverage identified in the twenty-eighth investigation. In the inspected workflow run, the default generator resolves to Unix Makefiles. The diagnostic is placed after CMake configuration and before the build.
+
+### Change made
+
+Added a macOS-only step for the default-generator matrix job. It records:
+
+- The C and C++ compiler and compiler-launcher cache entries from `build/CMakeCache.txt`.
+- The number of generated `build.make` files that contain `sccache`, alongside the total number of generated `build.make` files.
+- Up to ten representative generated Makefiles recipe lines containing `sccache`. These lines expose the compiler command text when the launcher is present.
+
+The step only reads generated configuration and build-rule files. It does not invoke Make, start compilation, modify the build directory, or change compiler/cache settings. An absent match is reported as diagnostic output rather than treated as a workflow failure.
+
+### Interpretation limits
+
+The cache entries show what CMake was configured to use; they do not prove that every target's generated recipe uses the launcher. The sampled recipe lines are representative evidence, not an exhaustive audit of all compile rules. The count of Makefiles containing `sccache` helps quantify coverage, but it is not itself a count of compiler invocations or proof that those commands will execute.
+
+The existing Ninja diagnostic remains unchanged. With this addition, both macOS generator jobs have pre-build diagnostics that can be compared in one authorized workflow run. The next run can establish whether the generated Makefiles and Ninja commands contain the launcher and whether the post-build sccache statistics become non-zero. It will not, by itself, establish a speed improvement; cold/warm timing comparisons remain necessary.
+
+### Scope and limitations
+
+Changed files:
+- `.github/workflows/cmake.yml`
+- `docs/github-actions-cache-settings.md`
+
+The workflow edit is diagnostic-only. No build settings, source files, architecture settings, compiler flags, or packaging behavior were changed. The commit message includes `[skip ci]`. No GitHub Actions workflow was dispatched or rerun, and no runner-side generated Makefiles were available to inspect during this pass.

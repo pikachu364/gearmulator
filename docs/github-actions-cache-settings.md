@@ -858,3 +858,44 @@ When an authorized future workflow run is available, compare the generated rule 
 ### Scope and limitations
 
 This pass inspected the existing macOS Ninja job log, workflow configuration, CMake presets, and the parent repository's CMake files. Diagnostic instrumentation and preset consistency changes were committed, but the workflow was not run. No claim is made that the Ninja sccache issue is fixed or that build time has improved. No GitHub Actions workflow was dispatched or rerun.
+
+
+## Twenty-fourth investigation: isolate the macOS Makefiles packaging bottleneck
+
+The timestamps in the existing run's two macOS job logs were compared at the build and CPack step boundaries. The workflow definitions for CMake CI, Nightly, and Release were also inspected.
+
+### Confirmed facts
+
+- macOS Ninja job `145557204976`:
+  - Build: 05:15:19–06:45:40 UTC, approximately 1 h 30 min.
+  - CPack: 06:45:41–06:47:14 UTC, approximately 1 min 33 sec.
+- macOS default-generator job `145557205064`:
+  - Build: 05:15:38–06:58:40 UTC, approximately 1 h 43 min.
+  - CPack: 06:58:41–09:12:31 UTC, approximately 2 h 14 min.
+- The default-generator CPack log explicitly shows `CPack: - Run preinstall target for: gearmulator` at 06:58:41, followed only at 09:10:59 by `CPack: - Install project: gearmulator []`. The preinstall phase therefore accounts for approximately 2 h 12 min of that packaging step.
+- The Ninja CPack step completes in approximately 1 min 33 sec. This is a major generator-specific difference in the existing run; it is not explained by the small difference in compilation time.
+- The CMake CI workflow currently packages both macOS generator jobs. The Nightly and Release workflows use the macOS Ninja preset and package the macOS build there as well.
+- The existing logs do not expose the internal commands or target-level work performed during the slow Makefiles `preinstall` phase. Its exact cause remains unconfirmed.
+
+### Interpretation
+
+The largest confirmed avoidable delay in the CMake CI matrix is not the compile phase: it is running CPack for the macOS default/Unix Makefiles job after the macOS Ninja job has already performed the packaging check. The Makefiles job's packaging phase adds roughly 2 h 12 min without adding a distinct packaging path that is absent from the Ninja job.
+
+A narrow workflow change can preserve the Makefiles build-generator coverage while leaving macOS packaging coverage to the Ninja job. The Nightly and Release workflows also continue to package macOS using Ninja. This avoids weakening the actual macOS release packaging path.
+
+This does not explain why Makefiles' generated `preinstall` target takes so long. A separate investigation of the generated Makefiles/install scripts would be needed to find the underlying reason.
+
+### Change made
+
+The CMake CI workflow's `Pack` step was restricted so that the macOS default-generator job skips packaging. All other matrix jobs still package, including macOS Ninja. No compile, optimization, architecture, or release packaging settings were changed.
+
+File:
+- `.github/workflows/cmake.yml`
+
+### Expected effect and validation limits
+
+Based on the recorded timings, this should remove approximately 2 h 12 min from the macOS default-generator job and make the macOS Ninja job, rather than the Makefiles packaging step, the longer of the two macOS paths. This is a log-based estimate, not a measured result from the changed workflow.
+
+### Scope and limitations
+
+This pass inspected the existing macOS job logs and the CMake, Nightly, and Release workflow definitions. The workflow condition was changed, but no Actions workflow was dispatched or rerun. The sccache launcher issue remains unresolved, and no measured build-time improvement is claimed.

@@ -769,3 +769,45 @@ For the next authorized diagnostic opportunity, record `command -v sccache`, its
 ### Scope and limitations
 
 This was a read-only inspection of the pinned sccache-action source, its README, the existing macOS Ninja job log, and the repository workflow. No workflow or build configuration was changed. No GitHub Actions workflow was dispatched or rerun. No performance improvement is claimed.
+
+
+## Twenty-second investigation: correct the macOS default-generator sccache configuration
+
+The macOS default-generator job log was compared with the actual workflow configure command and the official CMake compiler-launcher documentation.
+
+### Confirmed facts
+
+- Job `145557205064` in workflow run `47482727946` reports `CMAKE_GENERATOR: Unix Makefiles`.
+- Its configure command passes `CMAKE_XCODE_ATTRIBUTE_C_COMPILER_LAUNCHER=sccache` and `CMAKE_XCODE_ATTRIBUTE_CXX_COMPILER_LAUNCHER=sccache`.
+- The same job's final sccache statistics report zero compile requests, zero hits, and zero misses.
+- The workflow did not specify `-G Xcode`; the observed generator was Unix Makefiles, not Xcode.
+- CMake's official `<LANG>_COMPILER_LAUNCHER` documentation explicitly supports both Makefile and Ninja generators. The Xcode-specific attributes are not the generic launcher mechanism for Makefiles.
+- The macOS Ninja job uses the generic `CMAKE_C_COMPILER_LAUNCHER=sccache` and `CMAKE_CXX_COMPILER_LAUNCHER=sccache` arguments, but its sccache statistics also report zero compile requests.
+- `CMakePresets.json` contains a `github-macOS-Ninja` preset that names `ccache`, whereas the checked-in workflow configures CMake directly and does not invoke that preset. The preset's launcher value therefore does not explain the observed workflow run.
+
+### Conclusion
+
+The macOS default-generator configuration had a confirmed mismatch: it used Xcode-specific launcher attributes while the actual generator was Unix Makefiles. This means the default job was not configured through CMake's documented generic compiler-launcher variables. This is a concrete configuration defect and a plausible reason that this job recorded no sccache requests.
+
+This finding does not explain the separate Ninja job, which already passes the generic launcher variables but still records zero requests. That issue remains unresolved.
+
+### Change made
+
+The macOS default-generator workflow step was updated to use:
+
+- `CMAKE_C_COMPILER_LAUNCHER=sccache`
+- `CMAKE_CXX_COMPILER_LAUNCHER=sccache`
+
+The step name was also corrected to avoid incorrectly describing the default generator as Xcode. The Xcode-only attributes were removed from this Makefiles job.
+
+Workflow file: `.github/workflows/cmake.yml`
+
+Commit: `f7ae3b9c442cdc1da81b0b03efe2b560cacf935d`
+
+### Next investigation
+
+For the Ninja job, the missing evidence is still the generated `build.ninja` compile rules. A future diagnostic change should preserve a small representative sample of C and C++ compile commands and record the resolved launcher path from the build environment. Do not treat the default-generator correction as a fix for Ninja.
+
+### Scope and limitations
+
+This pass inspected existing GitHub workflow files, the two macOS job logs, repository CMake configuration, and official CMake documentation. The macOS default-generator workflow configuration was corrected, but no build was run to validate the change. No GitHub Actions workflow was dispatched or rerun. No build-time improvement is claimed.

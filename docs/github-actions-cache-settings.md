@@ -248,3 +248,36 @@ The Ninja job's lack of a preinstall phase, combined with the default job's long
 ### Scope and limitations
 
 This correction was based on the existing default and Ninja job logs, `source/cmake/base.cmake`, the workflow YAML, and the CMake maintainer discussion linked above. It corrects the generator identification but does not expose the runner's generated Makefiles or identify the exact dependency responsible for the delay. No build settings were changed, and no GitHub Actions workflow was run or rerun.
+
+
+## Seventh investigation: CPack preinstall dependencies in the repository's CMake configuration
+
+The existing macOS job logs, the root and source CMake files, the JUCE packaging helper, and `scripts/pack.cmake` were inspected. No workflow was started.
+
+### Confirmed facts
+
+- The macOS default-generator job uses **Unix Makefiles**, as confirmed by its configure log.
+- Its `Pack` step runs `cmake -P scripts/pack.cmake`. The script invokes `cpack -G ZIP`; it does not explicitly run a second `cmake --build` command.
+- The root `CMakeLists.txt` enables the product subdirectories and includes CPack after collecting the package components.
+- The source configuration enables JUCE plugin building by default. On macOS, `source/cmake/juce.cmake` selects AU and VST3 formats, and CLAP is also enabled by the root option by default.
+- The JUCE helper contains many `install(TARGETS ...)` rules for plugin formats and product components. These include VST3, AU, and CLAP targets; VST2 is conditional on the SDK, and LV2 is disabled by default.
+- The CPack preinstall message appears only in the Unix Makefiles job in this run. That job spends about 2 h 12 min between the preinstall-start and install-project messages. The Ninja job has no corresponding preinstall interval.
+
+### Interpretation
+
+The repository's packaging configuration describes a substantial set of per-product plugin install components. This gives a concrete area to inspect in the generated Makefiles: the dependencies of `preinstall` and the generated install scripts for those components.
+
+However, the source-level `install(TARGETS ...)` declarations do **not** establish which targets are rebuilt by the generated `preinstall` target, nor do they explain the observed duration. It would be premature to conclude that CPack rebuilds every plugin or that a particular plugin target is responsible.
+
+The `pack.cmake` script itself does not contain an explicit duplicate build command. The delay is triggered by CPack's generator-specific preinstall operation, whose generated rules are not present in the repository source.
+
+### Recommended next investigation
+
+1. Obtain the generated Unix Makefiles build directory from the existing run, if it was preserved as an artifact; inspect `Makefile`, `CMakeFiles/Makefile2`, `CMakeFiles/Makefile.cmake`, and the generated `cmake_install.cmake` files.
+2. Trace the `preinstall` target dependencies to identify the exact target or command consuming the time.
+3. Compare the generated Unix Makefiles rules with the Ninja build graph for the same source revision.
+4. Do not skip `preinstall` or alter packaging targets until package completeness and install-tree runtime paths are verified.
+
+### Scope and limitations
+
+This investigation was read-only. It inspected repository CMake source and the existing workflow logs, but the generated runner-side Makefiles were not available in the checked-in source. It therefore narrows the next diagnostic target without identifying the specific slow dependency. No build configuration was changed, and no GitHub Actions workflow was run or rerun.

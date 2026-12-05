@@ -1002,3 +1002,32 @@ An empty expanded-command sample will be less likely to be caused solely by the 
 ### Scope and limitations
 
 This is a diagnostic-only workflow edit. It does not change compiler flags, architectures, build targets, cache settings, or packaging. The workflow was not dispatched or rerun, so the revised diagnostic has not been validated on a runner. The commit message includes `[ci skip]`.
+
+## Twenty-eighth investigation: assess whether the revised compiler-cache diagnostic is ready to run
+
+The current `.github/workflows/cmake.yml` on `docs/github-actions-cache-settings` was reviewed against the findings and diagnostic changes recorded above. No workflow was executed.
+
+### Confirmed facts
+
+- Both macOS generator configure commands now pass `CMAKE_C_COMPILER_LAUNCHER=sccache` and `CMAKE_CXX_COMPILER_LAUNCHER=sccache`.
+- The macOS Ninja job has a diagnostic step before compilation. It checks the resolved `sccache` executable, searches `build/build.ninja` for launcher-related rule text, and samples expanded Ninja commands containing `sccache`.
+- The macOS default-generator job uses Unix Makefiles in the inspected run, but the current workflow has no equivalent generated-rule or expanded-command diagnostic for that job.
+- The previous run reported zero sccache compile requests for both macOS jobs.
+- The current diagnostic step is read-only with respect to the build configuration; it does not change compiler flags or cache settings.
+- The workflow also skips the macOS Makefiles packaging step. The macOS Ninja job remains responsible for the packaging check.
+
+### Interpretation
+
+The revised Ninja command filter is ready to collect useful evidence, but the diagnostic coverage is incomplete across the macOS matrix. Running the workflow now would provide improved evidence for Ninja, while the Makefiles job could still report zero requests without showing whether its generated compile rules contain the launcher.
+
+The Ninja rule search is also a sample, not a complete proof that every C and C++ compile rule uses sccache. The expanded command sample is limited to ten matching lines. Results should be interpreted as diagnostic evidence, not as a performance benchmark.
+
+### Recommendation
+
+Do not start a new Action run yet. First add a corresponding read-only diagnostic for the macOS Unix Makefiles job. It should inspect the generated Makefiles build rules and compiler command configuration for both C and C++ launcher use, without starting another build or changing the build settings.
+
+After both generator diagnostics are present, one controlled CMake workflow run is justified. It can establish whether the generated Ninja and Makefiles commands actually invoke sccache and whether the statistics become non-zero. A separate cold/warm timing comparison would still be required before claiming a speed improvement.
+
+### Scope and limitations
+
+This was a read-only review of the current CMake workflow and the existing investigation record. No workflow, source file, or build setting was changed. No GitHub Actions run or rerun was started. The generated build files from a hosted runner remain unavailable, so the actual launcher invocation is still unverified.

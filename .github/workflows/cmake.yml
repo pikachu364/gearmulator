@@ -98,16 +98,13 @@ jobs:
         -DCMAKE_C_COMPILER_LAUNCHER=sccache
         -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
-    - name: Configure CMake with default generator (macOS Xcode)
+    - name: Configure CMake with default generator (macOS)
       if: matrix.cmake_generator == 'default' && runner.os == 'macOS'
       run: >
         cmake -B ${{github.workspace}}/build
         -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-        -DCMAKE_XCODE_ATTRIBUTE_C_COMPILER_LAUNCHER=sccache
-        -DCMAKE_XCODE_ATTRIBUTE_CXX_COMPILER_LAUNCHER=sccache
-        -DCMAKE_XCODE_ATTRIBUTE_CLANG_ENABLE_MODULES=NO
-        -DCMAKE_XCODE_ATTRIBUTE_COMPILER_INDEX_STORE_ENABLE=NO
-        -DCMAKE_XCODE_ATTRIBUTE_CLANG_USE_RESPONSE_FILE=NO
+        -DCMAKE_C_COMPILER_LAUNCHER=sccache
+        -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
     - name: Configure CMake with default generator (Windows Visual Studio)
       if: matrix.cmake_generator == 'default' && runner.os == 'Windows'

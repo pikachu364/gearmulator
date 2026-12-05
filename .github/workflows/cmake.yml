@@ -111,6 +111,29 @@ jobs:
       run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
     # Test parallel 2 for Windows; monitor for MSVC PDB conflicts (C1041).
+    - name: Diagnose sccache launcher (macOS Ninja)
+      if: matrix.cmake_generator == 'Ninja' && runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "=== sccache executable resolution ==="
+        command -v sccache
+        sccache_bin="$(command -v sccache)"
+        echo "PATH executable: $sccache_bin"
+        echo "PATH canonical: $(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$sccache_bin")"
+        echo "SCCACHE_PATH: ${SCCACHE_PATH}"
+        echo "SCCACHE_PATH canonical: $(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$SCCACHE_PATH")"
+        ls -l "$sccache_bin" "$SCCACHE_PATH"
+        shasum -a 256 "$sccache_bin" "$SCCACHE_PATH"
+        "$SCCACHE_PATH" --version
+
+        echo "=== generated Ninja launcher rules ==="
+        grep -n -m 10 -E 'command = .*sccache|sccache .*clang' build/build.ninja || true
+
+        echo "=== expanded compile command samples ==="
+        ninja -C build -t commands > "$RUNNER_TEMP/ninja-commands.txt"
+        grep -m 5 -E 'sccache.*clang' "$RUNNER_TEMP/ninja-commands.txt" || true
+
     - name: Build (Windows)
       if: runner.os == 'Windows'
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 2

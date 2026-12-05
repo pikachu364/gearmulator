@@ -899,3 +899,38 @@ Based on the recorded timings, this should remove approximately 2 h 12 min from 
 ### Scope and limitations
 
 This pass inspected the existing macOS job logs and the CMake, Nightly, and Release workflow definitions. The workflow condition was changed, but no Actions workflow was dispatched or rerun. The sccache launcher issue remains unresolved, and no measured build-time improvement is claimed.
+
+
+## Twenty-fifth investigation: review the new macOS Ninja diagnostic command matching
+
+The newly added read-only diagnostic step in `.github/workflows/cmake.yml` was compared with the compiler paths recorded in the existing macOS Ninja job log. The purpose was to check whether the diagnostic output can reliably show the generated launcher commands.
+
+### Confirmed facts
+
+- The existing macOS Ninja configure log identifies the C compiler path as `/usr/bin/cc` and the C++ compiler path as `/usr/bin/c++`.
+- The current diagnostic step searches `build/build.ninja` with:
+  `grep -n -m 10 -E 'command = .*sccache|sccache .*clang'`.
+- It also expands commands with `ninja -C build -t commands` and samples them using:
+  `grep -m 5 -E 'sccache.*clang'`.
+- The first expression can find generated rule lines containing `command = ... sccache`, even when the compiler driver is named `cc` or `c++`.
+- The expanded-command sample filters specifically for the text `clang`. The existing CMake log's selected compiler paths are `/usr/bin/cc` and `/usr/bin/c++`; the available evidence does not establish that Ninja's expanded command text spells out `clang` rather than retaining those driver paths.
+
+### Interpretation
+
+The generated-rule check is broad enough to detect a rule line containing sccache. However, the expanded-command sample can produce no output even if the command contains sccache followed by `/usr/bin/cc` or `/usr/bin/c++`.
+
+That would be a diagnostic false negative, not proof that the launcher is absent. The current command's `|| true` also allows the step to complete when the filter finds no match, so an empty sample must not be interpreted as a failed build or a confirmed missing launcher.
+
+### Recommendation
+
+For a more reliable sample, filter the expanded command list for `sccache` itself rather than requiring the following compiler name to contain `clang`. For example:
+
+```bash
+grep -m 10 -E 'sccache' "$RUNNER_TEMP/ninja-commands.txt" || true
+```
+
+This is a recommendation only. The workflow file was not changed in this investigation.
+
+### Scope and limitations
+
+This was a read-only review of the current workflow diagnostic commands and the compiler paths recorded in the existing macOS Ninja log. The generated `build.ninja` file and expanded command list from the runner are still unavailable because the diagnostic step has not been run. No workflow or build configuration was changed, and no GitHub Actions workflow was started or rerun. No sccache fix or performance improvement is claimed.

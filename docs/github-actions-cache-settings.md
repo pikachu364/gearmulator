@@ -379,3 +379,31 @@ Do not disable or bypass `preinstall` based only on this timing comparison. Firs
 ### Scope and limitations
 
 This was a read-only comparison of the two existing macOS job logs from the same run, plus the workflow YAML and project packaging script at the run's source commit. No workflow or build configuration was changed, and no GitHub Actions workflow was started or rerun.
+
+
+## Eleventh investigation: source-level review of install rules and runtime-path settings
+
+The CMake source files at the workflow run's source commit `9f9a0dd700411f74b828a7654b7c0c12af9faff4` were reviewed for explicit install-runtime-path configuration and macOS plugin install rules. The workflow file was also rechecked.
+
+### Confirmed facts
+
+- The inspected files were the root `CMakeLists.txt`, `source/cmake/base.cmake`, `source/cmake/juce.cmake`, `source/cmake/macsetup.cmake`, and `scripts/pack.cmake`.
+- No explicit `CMAKE_INSTALL_RPATH`, `CMAKE_BUILD_WITH_INSTALL_RPATH`, `CMAKE_SKIP_RPATH`, or target-level `INSTALL_RPATH` assignment appears in those inspected files.
+- The Apple plugin configuration adds install rules for VST3 and AU targets, and for CLAP when enabled. The project defaults CLAP and AU on; LV2 defaults off. These install rules make plugin targets part of the install/package operation.
+- The root project sets `CMAKE_OSX_ARCHITECTURES` to `arm64;x86_64`, so each macOS job builds universal binaries unless overridden.
+- The workflow step is named `Configure CMake with default generator (macOS Xcode)`, but it does not pass `-G Xcode`. The actual generator in run 85 is `Unix Makefiles`, as already confirmed by the configure log. The step name is misleading, not evidence of Xcode generator use.
+- `scripts/pack.cmake` runs `cpack -G ZIP`; it does not explicitly invoke another CMake build command.
+
+### Interpretation
+
+The inspected project files do not reveal a project-authored install-RPATH override that directly explains the long preinstall interval. The install rules do show that CPack's install operation covers many plugin targets, but they do not reveal which targets or commands the generated Makefiles execute during `preinstall`.
+
+This does not rule out RPATH-related behavior supplied by CMake, JUCE, or other included dependency code, nor does it establish that the plugin targets are rebuilt. GitHub code-search queries for the RPATH identifiers returned no matches, but search-index coverage is not sufficient to treat that as proof that the entire repository or all dependencies contain no such settings.
+
+### Next diagnostic needed
+
+The decisive evidence remains the generated Unix Makefiles and verbose `preinstall` execution from the runner. Capture the exact target prerequisites and commands, then identify whether plugin targets are relinked or another operation is consuming the time. Do not disable `preinstall`, alter install rules, or change RPATH settings until that trace and the resulting package contents are verified.
+
+### Scope and limitations
+
+This was a read-only inspection of the listed source files and the workflow definition at the run's source commit. It did not inspect dependency source exhaustively, access the runner's generated Makefiles, execute a build, change build configuration, or start/rerun GitHub Actions. No performance improvement is claimed.

@@ -147,6 +147,9 @@ jobs:
       shell: bash
       run: ${SCCACHE_PATH} --show-stats
 
+    # macOS packaging is covered by the Ninja job; the Makefiles preinstall target
+    # took over two hours in the existing run, so keep that job focused on the build.
     - name: Pack
+      if: matrix.cmake_generator == 'Ninja' || runner.os != 'macOS'
       working-directory: ${{github.workspace}}/build
       run: cmake -P ${{github.workspace}}/scripts/pack.cmake

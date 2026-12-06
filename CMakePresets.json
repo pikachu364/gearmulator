@@ -120,8 +120,8 @@
       "inherits": "github-base",
       "generator": "Xcode",
       "cacheVariables": {
-        "CMAKE_XCODE_ATTRIBUTE_C_COMPILER_LAUNCHER": "ccache",
-        "CMAKE_XCODE_ATTRIBUTE_CXX_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_XCODE_ATTRIBUTE_C_COMPILER_LAUNCHER": "sccache",
+        "CMAKE_XCODE_ATTRIBUTE_CXX_COMPILER_LAUNCHER": "sccache",
         "CMAKE_XCODE_ATTRIBUTE_COMPILER_INDEX_STORE_ENABLE": "NO"
       }
     },
@@ -130,8 +130,8 @@
       "inherits": "github-base",
       "generator": "Ninja",
       "cacheVariables": {
-        "CMAKE_C_COMPILER_LAUNCHER": "ccache",
-        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
+        "CMAKE_C_COMPILER_LAUNCHER": "sccache",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "sccache"
       }
     },
     {

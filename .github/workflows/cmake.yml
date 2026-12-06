@@ -43,6 +43,7 @@ jobs:
     # Cache Windows build directories instead of using sccache.
     - name: Cache Visual Studio build directory
       if: matrix.cmake_generator == 'default' && runner.os == 'Windows'
+      id: windows-msvc-cache
       uses: actions/cache@v4
       with:
         path: ${{ github.workspace }}/build
@@ -52,12 +53,40 @@ jobs:
 
     - name: Cache Windows Ninja build directory
       if: matrix.cmake_generator == 'Ninja' && runner.os == 'Windows'
+      id: windows-ninja-cache
       uses: actions/cache@v4
       with:
         path: ${{ github.workspace }}/build
         key: cmake-ninja-windows-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json') }}-${{ github.sha }}
         restore-keys: |
           cmake-ninja-windows-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json') }}-
+
+    - name: Show Windows build directory cache status
+      if: runner.os == 'Windows'
+      shell: bash
+      env:
+        CMAKE_GENERATOR_KIND: ${{ matrix.cmake_generator }}
+        MSVC_CACHE_HIT: ${{ steps.windows-msvc-cache.outputs.cache-hit }}
+        NINJA_CACHE_HIT: ${{ steps.windows-ninja-cache.outputs.cache-hit }}
+      run: |
+        if [ "$CMAKE_GENERATOR_KIND" = "default" ]; then
+          cache_hit="$MSVC_CACHE_HIT"
+          cache_name="Visual Studio"
+        else
+          cache_hit="$NINJA_CACHE_HIT"
+          cache_name="Ninja"
+        fi
+
+        {
+          echo "## Windows build directory cache"
+          echo "- Generator: $cache_name"
+          if [ "$cache_hit" = "true" ]; then
+            echo "- Result: exact primary cache key restored"
+          else
+            echo "- Result: exact primary cache key not restored"
+            echo "- Note: a restore-key match or a complete cache miss are both reported as false by actions/cache@v4; see the cache action log to distinguish them."
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Set up compiler cache
       if: runner.os != 'Windows'

@@ -1174,3 +1174,30 @@ If a future requirement is to show the exact restored key in the summary, a sepa
 ### Scope
 
 This was a read-only review of the current workflow and the official `actions/cache@v4` documentation. No workflow was edited, no Action was dispatched or rerun, and no cache contents were changed. This investigation record is committed with `[skip ci]`.
+
+
+
+## Thirty-third investigation: Windows Ninja cache miss in run #92
+
+Investigated workflow run [#92](https://github.com/pikachu364/gearmulator/actions/runs/47598607161), which used commit `270467b85ebc182f4df11ec109d30596eba00bbb`. The Windows 2022 Ninja job log and the corresponding Windows Ninja job from run #91 were compared. The workflow run was inspected read-only; no job was dispatched or rerun as part of this investigation.
+
+### Confirmed facts
+
+- In run #92, the `windows-2022 (Ninja)` job completed successfully.
+- Its cache key was `cmake-ninja-windows-windows-2022-X64-dd667ef27a71c48758458ea54953aeb79dfa2e478a1ccf9829a40feb48bd44c4-270467b85ebc182f4df11ec109d30596eba00bbb`.
+- The restore prefix was the same key without the trailing commit SHA.
+- The restore log explicitly reported `Cache not found for input keys`, listing both the primary key and restore prefix. This was a complete cache miss, not a restore-key hit.
+- After the Windows build, the post-job log reported `Cache saved with key` using the run #92 primary key. Saving the new cache succeeded.
+- In run #91, the corresponding Windows 2022 Ninja job also had a complete cache miss, then successfully saved its cache. Its CMake configuration hash was `02c694bbdca27e9bb927e24c1fb441ceee2265d66804202e6953387a4e9ddc05`, whereas run #92 used `dd667ef27a71c48758458ea54953aeb79dfa2e478a1ccf9829a40feb48bd44c4`.
+- The comparison between the two run commits shows that `CMakePresets.json` changed. In that file, the GitHub macOS and macOS-Ninja compiler launcher settings changed from `ccache` to `sccache`. Because the cache key's configuration hash includes `CMakePresets.json`, this change altered the hash and therefore the restore prefix.
+- The run #92 Windows 11 ARM Ninja job was still in progress when checked, and its log was not yet available. No conclusion about that job's restore result is recorded here.
+
+### Interpretation
+
+The run #92 Windows 2022 Ninja cache miss is explained by the changed CMake configuration hash. The prior run's cache used a different restore prefix, so it was not eligible for restoration under the current key. This is consistent with the current key design, which intentionally invalidates cached build directories when `CMakeLists.txt` or `CMakePresets.json` changes.
+
+The current run then successfully saved a new cache under the new configuration hash. A subsequent run with the same configuration hash and a compatible cache scope should be able to restore it, subject to GitHub cache retention and availability.
+
+### Scope
+
+This was a read-only comparison of run #92 and run #91 job logs, commit differences, and the two versions of `CMakePresets.json`. No workflow was dispatched or rerun, no cache was modified or deleted, and no workflow or build configuration was changed. This investigation record is committed with `[skip ci]`.

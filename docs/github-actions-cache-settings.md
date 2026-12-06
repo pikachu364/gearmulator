@@ -1201,3 +1201,33 @@ The current run then successfully saved a new cache under the new configuration 
 ### Scope
 
 This was a read-only comparison of run #92 and run #91 job logs, commit differences, and the two versions of `CMakePresets.json`. No workflow was dispatched or rerun, no cache was modified or deleted, and no workflow or build configuration was changed. This investigation record is committed with `[skip ci]`.
+
+
+## Thirty-fourth investigation: completed Windows cache checks in run #92
+
+After run [#92](https://github.com/pikachu364/gearmulator/actions/runs/47598607161) completed, all four Windows job logs were inspected, including the previously unfinished Windows 11 ARM Ninja job. The run completed successfully (all eight matrix jobs succeeded).
+
+### Confirmed facts
+
+- All four Windows jobs completed their build and packaging steps successfully:
+  - `windows-2022 (Ninja)`
+  - `windows-11-arm (Ninja)`
+  - `windows-2022 (default / Visual Studio)`
+  - `windows-11-arm (default / Visual Studio)`
+- All four Windows cache restore operations reported `Cache not found for input keys`, listing both the primary key and the restore prefix. These were complete cache misses, not restore-key matches.
+- All four jobs subsequently reported `Cache saved with key` in post-job processing. Each job therefore successfully saved a new build-directory cache.
+- The Windows 11 ARM Ninja job (job ID `145921385970`) used this primary key:
+  `cmake-ninja-windows-windows-11-arm-ARM64-dd667ef27a71c48758458ea54953aeb79dfa2e478a1ccf9829a40feb48bd44c4-270467b85ebc182f4df11ec109d30596eba00bbb`
+  Its restore prefix was the same key without the commit SHA. The log reported a complete miss, and the post-job log confirmed a successful save under the primary key.
+- The other three Windows jobs also used the configuration hash `dd667ef27a71c48758458ea54953aeb79dfa2e478a1ccf9829a40feb48bd44c4`, with their respective generator/OS/architecture namespaces, and each saved its own cache.
+- The Windows cache-status reporting step completed successfully in all four Windows jobs. Its `cache-hit` output indicates that the exact primary key was not restored; the detailed action logs establish that there was no restore-key fallback either.
+
+### Interpretation
+
+Run #92 confirms that the cache miss observed earlier was not limited to Windows 2022 Ninja. All four Windows cache namespaces were cold for this configuration hash in run #92. This is consistent with the configuration-hash change identified in the thirty-third investigation: the changed `CMakePresets.json` produced a new hash and therefore new restore prefixes.
+
+The important positive result is that all four Windows jobs successfully populated their respective caches after building. A later run using the same configuration hash, OS, architecture, and generator should be able to restore these entries, subject to GitHub cache scope, retention, and availability. A future run is needed to verify an actual cache hit; no such hit is claimed here.
+
+### Scope
+
+This was a read-only inspection of run #92's workflow metadata, job summaries, and all four Windows job logs. No workflow was dispatched or rerun by this investigation, and no cache was modified or deleted. No workflow or build configuration was changed. This documentation update is committed with `[skip ci]`.

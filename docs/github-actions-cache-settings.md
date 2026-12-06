@@ -1102,3 +1102,41 @@ The new diagnostics also provide useful compiler-cache evidence:
 ### Scope and limitations
 
 This review read the run summaries, all eight job summaries, and the two macOS job logs for run #88, and compared them with run #85. It did not rerun Actions, change build settings, enable multi-architecture caching, or claim that sccache is accelerating the macOS build. The documentation update is committed with `[skip ci]`.
+
+
+## Thirty-first investigation: determine why Windows cache status is not visibly reported
+
+Workflow run [47584050540](https://github.com/pikachu364/gearmulator/actions/runs/47584050540) (run #91) was inspected. The four Windows job logs were checked individually: Windows 2022 with the default Visual Studio generator, Windows 2022 with Ninja, Windows 11 ARM with the default Visual Studio generator, and Windows 11 ARM with Ninja.
+
+### Confirmed facts
+
+- All eight jobs in run #91 completed successfully.
+- The current `.github/workflows/cmake.yml` defines two Windows build-directory cache steps using `actions/cache@v4`: one for the default Visual Studio generator and one for Ninja.
+- Both cache steps use the build directory as the cached path. Their keys include the generator, runner OS, runner architecture, the CMake configuration hash, and `github.sha`; their restore prefixes omit only the commit SHA.
+- Each of the four Windows jobs logged `Cache not found for input keys` during the restore phase.
+- Each of the four Windows jobs subsequently logged `Cache saved with key` during post-job processing. Therefore, the cache actions did execute and successfully saved caches in this run.
+- The cache messages are present in each job's detailed log, but the workflow does not have a separate Windows cache-status reporting step.
+- The existing `Show compiler cache statistics` step explicitly runs only when `runner.os != 'Windows'`. This is intentional in the current design: Windows uses build-directory caching rather than sccache, because the Visual Studio generator does not support `CMAKE_<LANG>_COMPILER_LAUNCHER`.
+- The four Windows jobs have separate cache namespaces because their generator, OS, and/or runner architecture differ.
+
+### Interpretation
+
+The Windows cache is not absent or disabled. In run #91, all four Windows jobs experienced a cache miss during restore and then saved a cache successfully. This explains why there is no cache-hit status to display for this run: the detailed action log reports the miss, while the save confirmation appears later in the post-job log.
+
+The likely source of the apparent reporting gap is presentation, not cache execution. Unlike the non-Windows sccache statistics, the Windows `actions/cache@v4` steps do not currently expose their `cache-hit` output through a dedicated workflow step or job summary. Their restore/save messages are only visible in the detailed action logs.
+
+A cache miss in this run does not establish whether the next run will hit. That depends on whether the next run's primary key or restore prefix matches an available cache and whether GitHub retains the saved cache.
+
+### Recommendation
+
+For clearer reporting, add an explicit step output for the Windows cache restore result. Give the applicable `actions/cache@v4` step an `id` and print its `steps.<id>.outputs.cache-hit` value in a subsequent Windows-only step. Interpret the output as follows:
+
+- `true`: exact primary-key cache hit.
+- `false`: a cache was restored using a restore key, rather than the exact primary key.
+- Empty: no cache was restored.
+
+The post-job `Cache saved with key` message should still be used to confirm that a new cache was saved; the restore output alone does not report the later save operation. This is a reporting improvement only and does not require changing the cache key, cache path, build configuration, or compiler settings.
+
+### Scope and limitations
+
+This was a read-only inspection of run #91's four Windows job logs and the current CMake workflow definition. No workflow was dispatched or rerun. No cache was deleted, restored manually, or modified. No workflow or build configuration was changed. The documentation update is committed with `[skip ci]`.

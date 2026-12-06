@@ -1140,3 +1140,37 @@ The post-job `Cache saved with key` message should still be used to confirm that
 ### Scope and limitations
 
 This was a read-only inspection of run #91's four Windows job logs and the current CMake workflow definition. No workflow was dispatched or rerun. No cache was deleted, restored manually, or modified. No workflow or build configuration was changed. The documentation update is committed with `[skip ci]`.
+
+
+## Thirty-second investigation: implementation of Windows cache status reporting
+
+The current workflow file was compared with the official `actions/cache@v4` action metadata and restore-action documentation.
+
+### Confirmed facts
+
+- The two Windows cache steps currently have no `id`, so later steps cannot reference their outputs.
+- The combined `actions/cache@v4` action declares the `cache-hit` output. It indicates whether the exact primary key was found.
+- The official `actions/cache/restore@v4` documentation additionally defines `cache-matched-key`, which identifies the key actually restored.
+- `cache-hit` is not a three-state indicator. A value of `false` means there was no exact primary-key match; it can mean either a restore-key match or no cache restored. It must not be interpreted as proof that no cache was restored.
+- The action's detailed log distinguishes these cases: `Cache restored from key: ...` indicates a restored entry, while `Cache not found for input keys: ...` indicates that no entry was restored.
+- The combined `actions/cache@v4` metadata does not expose `cache-matched-key`; that additional output belongs to the separate `actions/cache/restore@v4` action.
+
+### Correction to the previous investigation
+
+The previous section suggested interpreting `cache-hit=false` as a restore-key hit and an empty value as a total miss. That distinction is not reliable for the current combined action. The official restore documentation explicitly states that `cache-hit=false` applies to both a partial restore and a cache miss. The earlier three-way interpretation is therefore withdrawn.
+
+### Recommended minimal implementation
+
+Keep the existing `actions/cache@v4` steps and cache behavior unchanged. Add a unique `id` to each Windows cache step, for example `windows-msvc-cache` and `windows-ninja-cache`. Add a Windows-only reporting step after the cache restore steps (and before CMake configuration/build) that writes the selected step's `cache-hit` value to `$GITHUB_STEP_SUMMARY`.
+
+The summary should use accurate wording:
+- `true`: exact cache key restored.
+- `false`: exact key not restored; a restore-key match or total miss is possible. Check the cache action log to distinguish them.
+
+This provides a visible, low-risk status without changing cache paths, keys, build steps, or save behavior. It deliberately does not claim to distinguish partial restore from total miss using `cache-hit` alone.
+
+If a future requirement is to show the exact restored key in the summary, a separate `actions/cache/restore@v4` plus `actions/cache/save@v4` design can expose `cache-matched-key`. That is a larger workflow change and is not recommended as part of this minimal reporting change.
+
+### Scope
+
+This was a read-only review of the current workflow and the official `actions/cache@v4` documentation. No workflow was edited, no Action was dispatched or rerun, and no cache contents were changed. This investigation record is committed with `[skip ci]`.

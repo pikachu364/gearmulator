@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <random>
 
 #include "fakeAudioDevice.h"
 #include "pluginHost.h"
@@ -121,7 +122,15 @@ int main(const int _argc, char* _argv[])
 		Logger::writeToLog("Usage:\n"
 			"pluginTester -plugin <pathToPlugin> [-seconds n -blocks n -blocksize n -samplerate x -forever -repeat n]\n"
 			"             [-loadstate <file> -dumpstate <file> -editor -notes <seconds> -wav <file>]\n"
+			"             [-listparams -paramtexts]\n"
+			"             [-flood n -floodonly <texts> -floodskip <texts> -seed n]\n"
 			"\n"
+			"-flood      gives n automatable parameters, all for 0, a random value before every block, one after the\n"
+			"            other, as a host that writes all automation at once does. -floodonly / -floodskip take / leave\n"
+			"            out those whose name contains one of the texts, separated by |. -seed changes the values\n"
+			"-listparams lists the parameters as a host sees them, the names -script takes\n"
+			"-paramtexts parses the text of each parameter's minimum, middle and maximum back as a host does with a\n"
+			"            typed value, lists those that do not come back the same\n"
 			"-loadstate  loads a state written by -dumpstate before the blocks are processed\n"
 			"-dumpstate  writes the plugin state after the blocks, the last repeat wins. Fails if it holds no device\n"
 			"            state, which is the case without a ROM or before the firmware booted. The host wraps the\n"
@@ -248,6 +257,27 @@ int main(const int _argc, char* _argv[])
 		{
 			for (auto* p : processor.getParameters())
 				Logger::writeToLog(String(p->getParameterIndex()) + ": " + p->getName(128));
+		}
+
+		// -paramtexts: the text of each parameter's minimum, middle and maximum, parsed back as a host does with a
+		// value that the user types
+		if (cmdLine.contains("paramtexts"))
+		{
+			int failed = 0;
+			for (auto* p : processor.getParameters())
+			{
+				for (const float v : {0.0f, 0.5f, 1.0f})
+				{
+					const auto text = p->getText(v, 128);
+					const auto back = p->getText(p->getValueForText(text), 128);
+					if (back == text)
+						continue;
+					++failed;
+					Logger::writeToLog(p->getName(128) + ": \"" + text + "\" parses back as \"" + back + "\"");
+				}
+			}
+			const auto count = processor.getParameters().size() * 3;
+			Logger::writeToLog("paramtexts: " + String(failed) + " of " + String(count) + " texts do not parse back");
 		}
 
 		// declared after the host, so it is deleted before the plugin: a processor must not be deleted while its editor exists
@@ -419,8 +449,47 @@ int main(const int _argc, char* _argv[])
 		double rmsAcc = 0;
 		long rmsCount = 0;
 
+		// -flood, see the usage
+		std::vector<AudioProcessorParameter*> floodParams;
+		const auto floodCount = cmdLine.getInt("flood", 0);
+		std::mt19937 floodRandom(static_cast<uint32_t>(cmdLine.getInt("seed", 1) + repeatIdx));
+		size_t floodNext = 0;
+
+		auto nameMatches = [](const String& _name, const std::string& _texts)
+		{
+			StringArray texts;
+			texts.addTokens(String(_texts), "|", "");
+			for (const auto& t : texts)
+			{
+				if (t.isNotEmpty() && _name.contains(t))
+					return true;
+			}
+			return false;
+		};
+
+		if (cmdLine.contains("flood"))
+		{
+			const auto only = cmdLine.get("floodonly");
+			const auto skip = cmdLine.get("floodskip");
+
+			for (auto* p : processor.getParameters())
+			{
+				const auto name = p->getName(128);
+				if (p->isAutomatable() && (only.empty() || nameMatches(name, only)) && !nameMatches(name, skip))
+					floodParams.push_back(p);
+			}
+			Logger::writeToLog("flood: " + String(floodParams.size()) + " parameters");
+		}
+
+		const auto floodBlock = floodCount > 0 ? std::min(static_cast<size_t>(floodCount), floodParams.size())
+			: floodParams.size();
+		std::uniform_real_distribution<float> floodValue(0.0f, 1.0f);
+
 		for (int i=0; i<blocks; ++i)
 		{
+			for (size_t f = 0; f < floodBlock; ++f)
+				floodParams[floodNext++ % floodParams.size()]->setValue(floodValue(floodRandom));
+
 			for (const auto& ev : scriptEvents)
 			{
 				if (ev.block != i)

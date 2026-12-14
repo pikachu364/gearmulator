@@ -176,6 +176,18 @@ int main()
 	none[128 + 1] = 0;
 	EXPECT(play(arp, none, g_step).empty());
 
+	// Since version 12 of its patches, the TI keeps Arp Mode at page B 15 and no longer looks at 1. The A, B and C have
+	// only 1 (BUG-10631)
+	auto d2 = patch(1);
+	d2[0] = 12;
+	d2[128 + 1] = 0;
+	d2[128 + 15] = 1;
+	EXPECT(play(arp, d2, 2 * g_step + 1) == play(arp, patch(1), 2 * g_step + 1));
+	d2[128 + 1] = 1;
+	d2[128 + 15] = 0;
+	EXPECT(play(arp, d2, g_step).empty());
+	EXPECT(virusLib::Arpeggiator::getArpMode(d2, false) == 1);
+
 	// The A, B and C have no pattern of the patch's own: 0 is the first preset one
 	virusLib::Arpeggiator c;
 	EXPECT(c.readPatterns(memory, DeviceModel::C));
@@ -200,6 +212,20 @@ int main()
 	virusLib::Arpeggiator nothing;
 	EXPECT(!nothing.readPatterns(empty, DeviceModel::TI));
 	EXPECT(!nothing.isValid());
+
+	// A patch that takes Arp Input or modulates the arpeggiator keeps the firmware's: in slot 4 as the source, Swing as
+	// the destination of LFO 1, Pattern as the second destination of slot 1, which only the TI has, on page 6E
+	EXPECT(!virusLib::Arpeggiator::needsFirmware(patch(1), true));
+	auto arpInput = patch(1);
+	arpInput[128 + 103] = 28;
+	EXPECT(virusLib::Arpeggiator::needsFirmware(arpInput, true));
+	auto swingByLfo = patch(1);
+	swingByLfo[128 + 79] = 115;
+	EXPECT(virusLib::Arpeggiator::needsFirmware(swingByLfo, false));
+	auto patternTI = patch(1);
+	patternTI[256 + 90] = 116;
+	EXPECT(virusLib::Arpeggiator::needsFirmware(patternTI, true));
+	EXPECT(!virusLib::Arpeggiator::needsFirmware(patternTI, false));
 
 	std::puts("virusArpeggiator_test: all passed");
 	return 0;

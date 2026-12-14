@@ -10,6 +10,60 @@ Framework:
         does not work with the plugins of this version, and this server does
         not work with plugins of 2.2.30 or older.
 
+- [Fix] BUG-10609 A negative value typed into the host for a parameter that
+        goes below zero set the parameter to its maximum, for example "-12"
+        became "127". This concerns NodalRed2x, OL-3S and
+        Triplex-R-330/Triplex-D-330/Triplex-X-330.
+
+- [Imp] BUG-10622 Patch Manager: data sources and tags are sorted by the
+        numbers in their names, "Bank 2" comes before "Bank 10".
+
+Osirus/OsTIrus:
+
+- [Fix] BUG-10612 BUG-10618 OsTIrus: the modulation source Arp Input did not
+        follow the arpeggiator in the modes Up to Chord. Since 2.2.28 the
+        plugin plays these modes itself to follow the host exactly, and
+        modulating Arp Note Length, Swing or Pattern did not reach them
+        either, in Osirus too. A patch that uses one of these now leaves its
+        arpeggio to the emulated Virus again, which follows MIDI clock.
+
+- [Fix] BUG-10631 OsTIrus: a patch saved by a later TI OS, of version 12,
+        played no arpeggio until Arp Mode was changed. Such a patch keeps the
+        mode in another place, which the plugin's arpeggiator did not read
+        since 2.2.28. A patch of version 12 that has the mode only in the old
+        place no longer arpeggiates either, as on the TI.
+
+- [Fix] BUG-10629 In Multi mode, parts on the same MIDI channel shared one
+        arpeggio: the arpeggiator of one part played on all of them. Since
+        2.2.28 the plugin plays one arpeggio per MIDI channel. Parts that
+        share their channel now leave their arpeggios to the emulated Virus
+        again, which plays one per part and follows MIDI clock.
+
+- [Fix] BUG-10619 Osirus: the global destinations of Soft Knob 1 and 2 only
+        offered the values 0 to 2 to a skin instead of the list of
+        destinations that the single destinations have.
+
+- [Fix] BUG-10604 BUG-10144 Osirus: Phaser Stages showed one stage less than
+        the Virus plays, and nothing for value 0, which is one stage. The
+        Virus plays values above 5 as six stages, which is now the end of the
+        range.
+
+- [Fix] BUG-10630 After a switch between Single and Multi mode, the Patch
+        Manager kept the patch selected that it had loaded in the other mode,
+        and clicking it did not load it. It now selects the patch that plays.
+
+Xenia:
+
+- [Fix] BUG-10589 A Multi from a bank of the Microwave XT did not load from
+        the Patch Manager, unless it was the first Multi of its bank, and that
+        one played nothing. A Multi that the Microwave XT saved with an older
+        OS is converted now as the Microwave XT does when it loads it from its
+        memory.
+
+- [Fix] BUG-10589 The arpeggiator of a Multi part offered Off, On and Hold
+        only. The fourth mode, Sound, which plays the arpeggiator of the part's
+        Single, showed as Hold.
+
 Jade:
 
 - [Fix] Jade did not run on a DSPBridge server, the device failed to boot.
@@ -21,6 +75,9 @@ Triplex-R-330/Triplex-D-330/Triplex-X-330:
 - [Fix] AU validation failed with "Parameter values are different since last
         set". Changing the algorithm loads a program, which changes the other
         parameters, and the plugins did not tell the host so.
+
+- [Fix] BUG-10609 Triplex-D-330, Triplex-X-330: a Mid Q value typed into the
+        host as the plugin shows it, "Q 5.2" for example, set the lowest Q.
 
 2.2.30:
 

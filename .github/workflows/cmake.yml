@@ -2,7 +2,11 @@ name: CMake
 
 on:
   push:
+    paths-ignore:
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
   workflow_dispatch:
 
 # Cancel an older run on the same branch when a newer commit is pushed.

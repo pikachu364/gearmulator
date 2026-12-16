@@ -18,6 +18,21 @@ Framework:
 - [Imp] BUG-10622 Patch Manager: data sources and tags are sorted by the
         numbers in their names, "Bank 2" comes before "Bank 10".
 
+- [Fix] BUG-10626 Patch Manager: with several instances of a plugin open,
+        favourites, tags, renamed patches, user banks and data sources
+        changed in one instance did not show in the others, and could be
+        lost: each instance saved only what it knew, over what the others
+        saved, and the instance that closed last decided what a new one
+        showed. An instance now takes over what the others change within a
+        second, and saves its own changes together with theirs.
+
+- [Fix] BUG-10624 A host could make the plugin window larger than the
+        largest GUI scale, up to 800% for most skins, and the plugin then
+        opened every new window at that size, far larger than the screen.
+        The window now ends at 400%, a size the host forces is no longer
+        remembered, and a scale above 400% saved by an older version opens
+        at 100%.
+
 Osirus/OsTIrus:
 
 - [Fix] BUG-10612 BUG-10618 OsTIrus: the modulation source Arp Input did not
@@ -78,6 +93,12 @@ Triplex-R-330/Triplex-D-330/Triplex-X-330:
 
 - [Fix] BUG-10609 Triplex-D-330, Triplex-X-330: a Mid Q value typed into the
         host as the plugin shows it, "Q 5.2" for example, set the lowest Q.
+
+Plugin Manager:
+
+- [Imp] BUG-10577 "Upgrade all" is now "Update all", and the buttons and
+        tooltips of a plugin say "Update" too, like "Updates available" above
+        them.
 
 2.2.30:
 

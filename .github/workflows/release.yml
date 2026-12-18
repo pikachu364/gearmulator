@@ -7,18 +7,12 @@ on:
         description: "Version number (e.g. 1.4.0)"
         required: true
 
-permissions:
-  contents: read
-
 env:
   BUILD_TYPE: Release
 
 jobs:
   build:
     runs-on: ${{ matrix.os }}
-    env:
-      SCCACHE_GHA_ENABLED: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
-      SCCACHE_CACHE_MULTIARCH: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
 
     strategy:
       matrix:
@@ -34,98 +28,33 @@ jobs:
       with:
         submodules: "recursive"
 
-    - name: Set up compiler cache
-      if: runner.os == 'Linux'
-      uses: mozilla-actions/sccache-action@v0.0.11
-
     - name: Set up MSVC compiler
       if: matrix.os == 'windows-2022'
       uses: ilammy/msvc-dev-cmd@v1
 
-    - name: Configure CMake (Linux)
-      if: matrix.os == 'ubuntu-latest'
-      run: cmake --preset github-Linux -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+    - name: Configure CMake
+      run: cmake --preset github-${{ runner.os }} -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
-    - name: Configure CMake (Windows)
-      if: matrix.os == 'windows-2022'
-      run: cmake --preset github-Windows -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-
-    - name: Configure macOS with Ninja
-      if: matrix.os == 'macos-15'
-      run: cmake --preset github-macOS-Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-
-    # Keep MSVC serial to avoid concurrent writes to a shared PDB.
-    - name: Build (Windows)
-      if: runner.os == 'Windows'
-      run: cmake --build --preset github-${{ runner.os }} --parallel 1
-
-    - name: Build (Linux)
-      if: runner.os == 'Linux'
+    - name: Build
       run: cmake --build --preset github-${{ runner.os }} --parallel 6
 
-    - name: Build macOS
-      if: matrix.os == 'macos-15'
-      run: cmake --build --preset github-macOS-Ninja --parallel 3
-
-    - name: Show compiler cache statistics
-      if: runner.os == 'Linux'
-      shell: bash
-      run: ${SCCACHE_PATH} --show-stats
-
     - name: Pack
-      if: matrix.os != 'macos-15'
       run: cpack --preset github-${{ runner.os }}
 
-    - name: Pack macOS
-      if: matrix.os == 'macos-15'
-      run: cpack --preset github-macOS-Ninja
-
     - name: Create Changelog
-      if: matrix.os == 'ubuntu-latest'
       run: ${{github.workspace}}/bin/tools/changelogGenerator -i ${{github.workspace}}/doc/changelog.txt -o ${{github.workspace}}/doc/changelog_split
-
-    - name: Upload packages
-      uses: actions/upload-artifact@v4
-      with:
-        name: packages-${{ matrix.os }}
-        path: |
-          build/*${{ github.event.inputs.version }}*.zip
-          build/*${{ github.event.inputs.version }}*.rpm
-          build/*${{ github.event.inputs.version }}*.deb
-        if-no-files-found: error
-
-    - name: Upload changelog
-      if: matrix.os == 'ubuntu-latest'
-      uses: actions/upload-artifact@v4
-      with:
-        name: release-changelog
-        path: |
-          doc/changelog.txt
-          doc/changelog_split/${{ github.event.inputs.version }}.txt
-        if-no-files-found: error
-
-  release:
-    runs-on: ubuntu-latest
-    needs: build
-    permissions:
-      contents: write
-    steps:
-    - name: Download build artifacts
-      uses: actions/download-artifact@v4
-      with:
-        path: artifacts
 
     - name: Release
       uses: softprops/action-gh-release@v2
       with:
         token: ${{ secrets.GITHUB_TOKEN }}
-        body_path: artifacts/release-changelog/changelog_split/${{ github.event.inputs.version }}.txt
+        body_path: ${{github.workspace}}/doc/changelog_split/${{ github.event.inputs.version }}.txt
         draft: true
         prerelease: false
         name: ${{ github.event.inputs.version }}
         tag_name: ${{ github.event.inputs.version }}
         files: |
-          artifacts/packages-*/*${{ github.event.inputs.version }}*.zip
-          artifacts/packages-*/*${{ github.event.inputs.version }}*.rpm
-          artifacts/packages-*/*${{ github.event.inputs.version }}*.deb
-          artifacts/release-changelog/changelog.txt
+          ${{github.workspace}}/build/*${{ github.event.inputs.version }}*.zip
+          ${{github.workspace}}/build/*${{ github.event.inputs.version }}*.rpm
+          ${{github.workspace}}/build/*${{ github.event.inputs.version }}*.deb
+          ${{github.workspace}}/doc/changelog.txt

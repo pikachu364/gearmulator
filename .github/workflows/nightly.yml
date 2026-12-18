@@ -10,11 +10,13 @@ permissions:
 
 env:
   BUILD_TYPE: Release
-  SCCACHE_GHA_ENABLED: "true"
 
 jobs:
   build:
     runs-on: ${{ matrix.os }}
+    env:
+      SCCACHE_GHA_ENABLED: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
+      SCCACHE_CACHE_MULTIARCH: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
     strategy:
       matrix:
         os: [ ubuntu-latest, macos-15, windows-2022 ]
@@ -30,7 +32,7 @@ jobs:
         submodules: "recursive"
 
     - name: Set up compiler cache
-      if: runner.os != 'Windows'
+      if: runner.os == 'Linux'
       uses: mozilla-actions/sccache-action@v0.0.11
 
     - name: Set up MSVC compiler
@@ -45,9 +47,9 @@ jobs:
       if: matrix.os == 'windows-2022'
       run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
-    - name: Configure macOS with Ninja and ccache
+    - name: Configure macOS with Ninja
       if: matrix.os == 'macos-15'
-      run: cmake --preset github-macOS-Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+      run: cmake --preset github-macOS-Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
     # Keep MSVC serial to avoid concurrent writes to a shared PDB.
     - name: Build (Windows)
@@ -63,7 +65,7 @@ jobs:
       run: cmake --build --preset github-macOS-Ninja --parallel 3
 
     - name: Show compiler cache statistics
-      if: runner.os != 'Windows'
+      if: runner.os == 'Linux'
       shell: bash
       run: ${SCCACHE_PATH} --show-stats
 

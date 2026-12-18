@@ -15,12 +15,13 @@ permissions:
 
 env:
   BUILD_TYPE: Release
-  SCCACHE_GHA_ENABLED: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
-  SCCACHE_CACHE_MULTIARCH: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
 
 jobs:
   build:
     runs-on: ${{ matrix.os }}
+    env:
+      SCCACHE_GHA_ENABLED: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
+      SCCACHE_CACHE_MULTIARCH: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
     strategy:
       fail-fast: false
       matrix:

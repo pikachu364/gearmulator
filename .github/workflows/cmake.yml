@@ -67,7 +67,7 @@ jobs:
         -DCMAKE_C_COMPILER_LAUNCHER=sccache
         -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
-    - name: Configure CMake with Ninja and sccache (macOS)
+    - name: Configure CMake with Ninja (macOS)
       if: matrix.cmake_generator == 'Ninja' && runner.os == 'macOS'
       run: >
         cmake -G Ninja -B ${{github.workspace}}/build

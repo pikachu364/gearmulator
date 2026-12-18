@@ -3,7 +3,7 @@ name: Nightly
 # Automatic Nightly runs are disabled to reduce Actions usage.
 # Keep workflow_dispatch for optional manual runs.
 on:
-  workflow_dispatch:
+  workflow_dispatch
 
 permissions:
   contents: read
@@ -17,9 +17,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ ubuntu-latest, macos-15, windows-2022 ]
+        os: [ubuntu-latest, macos-15]
       fail-fast: true
-    name:  ${{ matrix.os }} build
+    name: ${{ matrix.os }} build
     steps:
     - name: Install Dependencies
       if: matrix.os == 'ubuntu-latest'
@@ -32,22 +32,13 @@ jobs:
     - name: Set up compiler cache
       uses: mozilla-actions/sccache-action@v0.0.11
 
-    - name: Set up MSVC compiler
-      if: matrix.os == 'windows-2022'
-      uses: ilammy/msvc-dev-cmd@v1
-
-    - name: Configure CMake
-      if: matrix.os != 'macos-15'
+    - name: Configure CMake (Linux)
+      if: matrix.os == 'ubuntu-latest'
       run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
-    - name: Configure macOS with Ninja and ccache
+    - name: Configure macOS with Ninja
       if: matrix.os == 'macos-15'
       run: cmake --preset github-macOS-Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-
-    # Keep MSVC serial to avoid concurrent writes to a shared PDB.
-    - name: Build (Windows)
-      if: runner.os == 'Windows'
-      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 1
 
     - name: Build (Linux)
       if: runner.os == 'Linux'

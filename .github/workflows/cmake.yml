@@ -73,7 +73,6 @@ jobs:
       run: >
         cmake -G Ninja -B ${{github.workspace}}/build
         -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-        -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
 
     - name: Configure CMake with Ninja (Windows)
       if: matrix.cmake_generator == 'Ninja' && runner.os == 'Windows'

@@ -118,15 +118,7 @@
     {
       "name": "github-macOS",
       "inherits": "github-base",
-      "generator": "Xcode",
-      "cacheVariables": {
-        "CMAKE_XCODE_ATTRIBUTE_COMPILER_INDEX_STORE_ENABLE": "NO"
-      }
-    },
-    {
-      "name": "github-macOS-Ninja",
-      "inherits": "github-base",
-      "generator": "Ninja"
+	  "generator": "Xcode"
     },
     {
       "name": "github-Linux",
@@ -171,11 +163,6 @@
       "configurePreset": "github-macOS"
     },
     {
-      "name": "github-macOS-Ninja",
-      "inherits": "default",
-      "configurePreset": "github-macOS-Ninja"
-    },
-    {
       "name": "github-Linux",
       "inherits": "default",
       "configurePreset": "github-Linux"
@@ -196,14 +183,6 @@
       "configurePreset": "github-macOS",
       "generators":
 	  [
-        "ZIP"
-      ]
-    },
-    {
-      "name": "github-macOS-Ninja",
-      "configurePreset": "github-macOS-Ninja",
-      "generators":
-      [
         "ZIP"
       ]
     },

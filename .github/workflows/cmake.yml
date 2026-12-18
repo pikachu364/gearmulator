@@ -59,13 +59,22 @@ jobs:
           echo "::add-matcher::.github/problem-matchers/gcc.json"
         fi
 
-    - name: Configure CMake with Ninja and sccache (Linux/macOS)
-      if: matrix.cmake_generator == 'Ninja' && runner.os != 'Windows'
+    - name: Configure CMake with Ninja and sccache (Linux)
+      if: matrix.cmake_generator == 'Ninja' && runner.os == 'Linux'
       run: >
         cmake -G Ninja -B ${{github.workspace}}/build
         -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
         -DCMAKE_C_COMPILER_LAUNCHER=sccache
         -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+
+    - name: Configure CMake with Ninja and sccache (macOS)
+      if: matrix.cmake_generator == 'Ninja' && runner.os == 'macOS'
+      run: >
+        cmake -G Ninja -B ${{github.workspace}}/build
+        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+        -DCMAKE_C_COMPILER_LAUNCHER=sccache
+        -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+        -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
 
     - name: Configure CMake with Ninja (Windows)
       if: matrix.cmake_generator == 'Ninja' && runner.os == 'Windows'

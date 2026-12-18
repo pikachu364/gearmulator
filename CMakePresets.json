@@ -126,9 +126,7 @@
     {
       "name": "github-macOS-Ninja",
       "inherits": "github-base",
-      "generator": "Ninja",
-      "cacheVariables": {
-      }
+      "generator": "Ninja"
     },
     {
       "name": "github-Linux",

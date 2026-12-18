@@ -1,12 +1,9 @@
 name: Nightly
 
-# Automatic Nightly runs are disabled to reduce Actions usage.
-# Keep workflow_dispatch for optional manual runs.
 on:
   workflow_dispatch:
-
-permissions:
-  contents: read
+  schedule:
+    - cron: '0 0 * * *'
 
 env:
   BUILD_TYPE: Release
@@ -14,9 +11,6 @@ env:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
-    env:
-      SCCACHE_GHA_ENABLED: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
-      SCCACHE_CACHE_MULTIARCH: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
     strategy:
       matrix:
         os: [ ubuntu-latest, macos-15, windows-2022 ]
@@ -31,43 +25,15 @@ jobs:
       with:
         submodules: "recursive"
 
-    - name: Set up compiler cache
-      if: runner.os == 'Linux'
-      uses: mozilla-actions/sccache-action@v0.0.11
-
     - name: Set up MSVC compiler
       if: matrix.os == 'windows-2022'
       uses: ilammy/msvc-dev-cmd@v1
 
-    - name: Configure CMake (Linux)
-      if: matrix.os == 'ubuntu-latest'
-      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-
-    - name: Configure CMake (Windows)
-      if: matrix.os == 'windows-2022'
+    - name: Configure CMake
       run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
-    - name: Configure macOS with Ninja
-      if: matrix.os == 'macos-15'
-      run: cmake --preset github-macOS-Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-
-    # Keep MSVC serial to avoid concurrent writes to a shared PDB.
-    - name: Build (Windows)
-      if: runner.os == 'Windows'
-      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 1
-
-    - name: Build (Linux)
-      if: runner.os == 'Linux'
+    - name: Build
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 3
-
-    - name: Build macOS
-      if: matrix.os == 'macos-15'
-      run: cmake --build --preset github-macOS-Ninja --parallel 3
-
-    - name: Show compiler cache statistics
-      if: runner.os == 'Linux'
-      shell: bash
-      run: ${SCCACHE_PATH} --show-stats
 
     - name: Pack
       working-directory: ${{github.workspace}}/build

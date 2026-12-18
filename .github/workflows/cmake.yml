@@ -15,8 +15,8 @@ permissions:
 
 env:
   BUILD_TYPE: Release
-  SCCACHE_GHA_ENABLED: "true"
-  SCCACHE_CACHE_MULTIARCH: "true"
+  SCCACHE_GHA_ENABLED: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
+  SCCACHE_CACHE_MULTIARCH: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
 
 jobs:
   build:
@@ -41,7 +41,7 @@ jobs:
       uses: seanmiddleditch/gha-setup-ninja@master
 
     - name: Set up compiler cache
-      if: runner.os != 'Windows'
+      if: runner.os == 'Linux'
       uses: mozilla-actions/sccache-action@v0.0.11
 
     - name: Set up MSVC compiler
@@ -72,8 +72,6 @@ jobs:
       run: >
         cmake -G Ninja -B ${{github.workspace}}/build
         -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-        -DCMAKE_C_COMPILER_LAUNCHER=sccache
-        -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
         -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
 
     - name: Configure CMake with Ninja (Windows)
@@ -93,8 +91,6 @@ jobs:
       run: >
         cmake -B ${{github.workspace}}/build
         -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-        -DCMAKE_C_COMPILER_LAUNCHER=sccache
-        -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
     - name: Configure CMake with default generator (Windows Visual Studio)
       if: matrix.cmake_generator == 'default' && runner.os == 'Windows'
@@ -110,7 +106,7 @@ jobs:
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 3
 
     - name: Show compiler cache statistics
-      if: runner.os != 'Windows'
+      if: runner.os == 'Linux'
       shell: bash
       run: ${SCCACHE_PATH} --show-stats
 

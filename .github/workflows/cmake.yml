@@ -1,17 +1,6 @@
 name: CMake
 
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
-
-# Cancel an older run on the same branch when a newer commit is pushed.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
+on: [push, pull_request]
 
 env:
   BUILD_TYPE: Release
@@ -19,31 +8,24 @@ env:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
-    env:
-      SCCACHE_GHA_ENABLED: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
-      SCCACHE_CACHE_MULTIARCH: ${{ matrix.os == 'ubuntu-latest' && 'true' || 'false' }}
     strategy:
-      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15, windows-2022, windows-11-arm]
-        cmake_generator: [default, Ninja]
-    name: ${{ matrix.os }} (${{ matrix.cmake_generator }})
+        os: [ ubuntu-latest, macos-15, windows-2022, windows-11-arm ]
+        cmake_generator: [ default, Ninja ]
+      fail-fast: false
+    name:  ${{ matrix.os }} build with ${{ matrix.cmake_generator }} cmake generator
     steps:
-    - name: Install Linux dependencies
+    - name: Install X
       if: matrix.os == 'ubuntu-latest'
-      run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev xorg-dev libasound2-dev libcurl4-openssl-dev libjack-jackd2-dev
+      run: sudo apt update && sudo apt install -y libgl1-mesa-dev xorg-dev libasound2-dev libcurl4-openssl-dev libjack-jackd2-dev
 
     - uses: actions/checkout@v4
       with:
-        submodules: recursive
+        submodules: "recursive"
 
-    - name: Set up Ninja
+    - name: Setting up Ninja build system
       if: matrix.cmake_generator == 'Ninja'
       uses: seanmiddleditch/gha-setup-ninja@master
-
-    - name: Set up compiler cache
-      if: runner.os == 'Linux'
-      uses: mozilla-actions/sccache-action@v0.0.11
 
     - name: Set up MSVC compiler
       if: runner.os == 'Windows'
@@ -51,6 +33,16 @@ jobs:
       with:
         arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 
+    - name: Configure CMake with ${{ matrix.cmake_generator }}
+      if: matrix.cmake_generator != 'default'
+      run: cmake -G ${{ matrix.cmake_generator }} -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+
+    - name: Configure CMake with default generator
+      if: matrix.cmake_generator == 'default'
+      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+
+    # Turns compiler output into annotations, so a failed build reports the actual error
+    # on the run and through the API instead of just a non-zero exit code.
     - name: Register compiler problem matcher
       shell: bash
       run: |
@@ -60,59 +52,9 @@ jobs:
           echo "::add-matcher::.github/problem-matchers/gcc.json"
         fi
 
-    - name: Configure CMake with Ninja and sccache (Linux)
-      if: matrix.cmake_generator == 'Ninja' && runner.os == 'Linux'
-      run: >
-        cmake -G Ninja -B ${{github.workspace}}/build
-        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-        -DCMAKE_C_COMPILER_LAUNCHER=sccache
-        -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-
-    - name: Configure CMake with Ninja (macOS)
-      if: matrix.cmake_generator == 'Ninja' && runner.os == 'macOS'
-      run: >
-        cmake -G Ninja -B ${{github.workspace}}/build
-        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-
-    - name: Configure CMake with Ninja (Windows)
-      if: matrix.cmake_generator == 'Ninja' && runner.os == 'Windows'
-      run: cmake -G Ninja -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-
-    - name: Configure CMake with default generator (Linux)
-      if: matrix.cmake_generator == 'default' && runner.os == 'Linux'
-      run: >
-        cmake -B ${{github.workspace}}/build
-        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-        -DCMAKE_C_COMPILER_LAUNCHER=sccache
-        -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-
-    - name: Configure CMake with default generator (macOS)
-      if: matrix.cmake_generator == 'default' && runner.os == 'macOS'
-      run: >
-        cmake -B ${{github.workspace}}/build
-        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-
-    - name: Configure CMake with default generator (Windows Visual Studio)
-      if: matrix.cmake_generator == 'default' && runner.os == 'Windows'
-      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-
-    # Test parallel 2 for Windows; monitor for MSVC PDB conflicts (C1041).
-    - name: Build (Windows)
-      if: runner.os == 'Windows'
-      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 2
-
-    - name: Build (Linux/macOS)
-      if: runner.os != 'Windows'
+    - name: Build
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel 3
 
-    - name: Show compiler cache statistics
-      if: runner.os == 'Linux'
-      shell: bash
-      run: ${SCCACHE_PATH} --show-stats
-
-    # Package once on macOS with Ninja; skip the duplicate, very slow default-generator Pack.
-    # This does not change the build matrix or CodeQL source analysis.
     - name: Pack
-      if: runner.os != 'macOS' || matrix.cmake_generator == 'Ninja'
       working-directory: ${{github.workspace}}/build
       run: cmake -P ${{github.workspace}}/scripts/pack.cmake

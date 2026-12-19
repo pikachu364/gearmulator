@@ -8,6 +8,7 @@
 #include "synthLib/frontPanelSysex.h"
 #include "synthLib/midiTypes.h"
 
+#include <set>
 #include <string>
 
 #include "parameterlinks.h"
@@ -89,6 +90,10 @@ namespace pluginLib
         // this is called by the plug-in on audio thread!
         void enqueueMidiMessages(const std::vector<synthLib::SMidiEvent>&);
 
+		// A preset changed the value of _param (Origin::PresetChange), message thread. Such a value reaches the host with
+		// onPresetParametersChanged() only, see Parameter::setValueFromSynth
+		void onPresetValueChanged(Parameter& _param);
+
 		void loadChunkData(baseLib::ChunkReader& _cr);
 		void saveChunkData(baseLib::BinaryStream& _s) const;
 
@@ -163,7 +168,8 @@ namespace pluginLib
 
 		void applyPatchParameters(const MidiPacket::ParamValues& _params, uint8_t _part) const;
 
-		// Call after a preset changed parameter values with Origin::PresetChange, tells the host to read all parameters again
+		// Call after a preset changed parameter values with Origin::PresetChange, tells the host to read all parameters
+		// again. Does nothing if no value changed since the last call
 		void onPresetParametersChanged() const;
 
 		virtual bool isDerivedParameter(Parameter& _derived, Parameter& _base) const { return true; }
@@ -210,6 +216,17 @@ namespace pluginLib
 		NrpnDecoder m_nrpnDecoder;	// for the NRPN entries of the controller map, see parseControllerMessage
 
 		std::map<const Parameter*, std::unique_ptr<SoftKnob>> m_softKnobs;
+
+		// a preset changed a value since the last onPresetParametersChanged(). Without, the host is not asked to read the
+		// values again: Live marks a VST3 set as modified on that request, changed or not (EMU-279)
+		mutable bool m_presetValueChanged = false;
+
+		// AU only: Logic's control surfaces learn values from per-parameter notifications only, the request to read all
+		// values again does not reach them (BUG-10554). The parameters a preset changed get one each, a few at a time:
+		// some hosts hang on thousands of notifications in a row
+		void notifyHostOfPresetValues();
+		std::set<Parameter*> m_pendingHostNotifications;
+		juce::TimedCallback m_hostNotifier{[this] { notifyHostOfPresetValues(); }};
 
 		synthLib::FrontPanelTransport m_frontPanel;
 

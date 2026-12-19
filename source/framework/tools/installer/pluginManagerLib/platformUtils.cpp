@@ -7,11 +7,14 @@
 #include <map>
 #include <string_view>
 
+// First: JUCE_WINDOWS comes from here, and is not defined before it.
+#include "juce_core/juce_core.h"
+
 #if !JUCE_WINDOWS
+#include <cerrno>
+#include <dirent.h>
 #include <sys/stat.h>
 #endif
-
-#include "juce_core/juce_core.h"
 
 #if JUCE_WINDOWS
 #include <windows.h>
@@ -268,6 +271,26 @@ namespace pluginManager
 	std::string PlatformUtils::romFolder(const std::string& _product)
 	{
 		return baseLib::filesystem::validatePath(dataFolder(_product) + "roms/");
+	}
+
+	bool PlatformUtils::isListingDenied([[maybe_unused]] const std::string& _folder)
+	{
+#if JUCE_WINDOWS
+		return false;
+#else
+		if (_folder.empty())
+			return false;
+
+		auto* dir = opendir(_folder.c_str());
+
+		if (dir)
+		{
+			closedir(dir);
+			return false;
+		}
+
+		return errno == EPERM || errno == EACCES;
+#endif
 	}
 
 	std::string PlatformUtils::settingsFolder()

@@ -137,8 +137,11 @@ namespace pluginManager
 
 	void PluginEntryController::updateThumbnail()
 	{
-		if (m_thumbnailImg && !m_thumbnailFilename.empty())
-			m_thumbnailImg->SetAttribute("src", m_thumbnailFilename);
+		if (!m_thumbnailImg || m_thumbnailFilename.empty())
+			return;
+
+		m_thumbnailImg->SetAttribute("src", m_thumbnailFilename);
+		m_thumbnailImg->SetClass("none", false);
 	}
 
 	void PluginEntryController::updateRomState()
@@ -154,8 +157,8 @@ namespace pluginManager
 		const auto name = m_product.name.empty() ? m_product.product : m_product.name;
 		const auto folder = juce::File(juce::String(PlatformUtils::romFolder(m_product.product))).getFullPathName().toStdString();
 
-		box->SetClass("rom-valid", state == RomState::Valid);
 		box->SetClass("rom-missing", state == RomState::Missing || state == RomState::Rejected);
+		box->SetClass("rom-unreadable", state == RomState::Unreadable);
 
 		std::string title;
 
@@ -165,6 +168,9 @@ namespace pluginManager
 		case RomState::Rejected:  title = name + " found no ROM it can use when it last started. Put one into " + folder; break;
 		case RomState::Missing:   title = "No ROM yet. Put one into " + folder; break;
 		case RomState::Unchecked: title = "Not known yet whether the ROM works: " + name + " tells when it starts, and has not since the ROM was put there or since it was updated to a build that tells"; break;
+		case RomState::Unreadable: title = "Whether there is a ROM is not known: the system does not let the Plugin Manager look into " +
+			juce::File(juce::String(PlatformUtils::dataFolder(m_product.product))).getFullPathName().toStdString() +
+			". On macOS, allow it under System Settings > Privacy & Security > Files and Folders"; break;
 		case RomState::NotInstalled: break;
 		}
 

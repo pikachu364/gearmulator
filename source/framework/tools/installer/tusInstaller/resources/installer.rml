@@ -47,7 +47,11 @@
 			     stretched to the box: the artwork is not all one shape, and the rows have to line
 			     up whatever shape it is. -->
 			<div class="plugin-thumbnail">
-				<img class="thumbnail-image" src="placeholder.png"/>
+				<!-- Hidden until the picture has arrived; a product with none keeps the square empty. The
+				     clip rounds its corners, see .thumbnail-clip. -->
+				<div class="thumbnail-clip"><img class="thumbnail-image none" src="placeholder.png"/></div>
+				<!-- Shown by the stylesheet for a plugin with no ROM, see .rom-dot. -->
+				<svg class="rom-dot" src="icon_dot.svg"/>
 			</div>
 			<div class="plugin-info">
 				<!-- What we call it, with the two parts beside it for a plugin that has an effect build:
@@ -131,7 +135,7 @@
 		</div>
 		<div id="detail-top">
 			<div id="detail-thumbnail">
-				<img class="thumbnail-image" src="placeholder.png"/>
+				<div class="thumbnail-clip"><img class="thumbnail-image none" src="placeholder.png"/></div>
 			</div>
 			<div id="detail-text">
 				<div id="detail-description"></div>
@@ -170,6 +174,8 @@
 				<span class="detail-cell detail-data-label">This product's data folder</span>
 				<span class="detail-cell detail-version" id="detail-data-size"></span>
 				<span class="header-spacer"></span>
+				<!-- The folder itself, opened in Finder or Explorer: where a ROM goes, and what a backup holds. -->
+				<button id="detail-data-open" class="dialog-button"><svg class="btn-icon" src="icon_folder.svg"/>Open folder</button>
 				<button id="detail-backup" class="dialog-button primary">Back up now</button>
 			</div>
 			<!-- What is in that folder and what is not, filled in with the real path in C++. The
@@ -188,6 +194,8 @@
 			     else above them does not change what clearing the list has to remove. -->
 			<div id="detail-backup-list"></div>
 		</div>
+		<!-- Room under the last line when scrolled to the end, see .scroll-end. -->
+		<div class="scroll-end"></div>
 	</div>
 
 	<!-- One product's changelog, opened from its page: the versions down the left, newest first,
@@ -292,6 +300,8 @@
 			</div>
 			<button id="donator-login-add" class="dialog-button primary">Add a donator login</button>
 		</div>
+		<!-- Room under the last line when scrolled to the end, see .scroll-end. -->
+		<div class="scroll-end"></div>
 	</div>
 
 	<!-- Installing without a network (BUG-10543): from a folder, and preparing such a folder - for this
@@ -350,13 +360,15 @@
 				<progress id="offline-progress" class="progress-bar offline-progress" direction="right" value="0" max="100"/>
 			</div>
 		</div>
+		<!-- Room under the last line when scrolled to the end, see .scroll-end. -->
+		<div class="scroll-end"></div>
 	</div>
 
 	<!-- Login prompt for the internal and donator channels. Last in the body so it covers the list. -->
 	<div id="login-overlay">
 		<div id="login-panel">
 			<div id="login-title">Login</div>
-			<div class="login-label login-folder-only">The folder this login is for, as it was given out with it</div>
+			<div class="login-label login-folder-only">Product folder (as given with your login)</div>
 			<!-- Still typeable: a plugin that is not published is in no product list, and then its
 			     folder on the server is all there is to go on. The button offers the ones we do know. -->
 			<input id="login-folder" type="text" class="login-folder-only"/>

@@ -315,8 +315,45 @@ namespace pluginLib
 		return defA->doMasksOverlap(*defB);
 	}
 
+	void Controller::onPresetValueChanged(Parameter& _param)
+	{
+		jassert(juce::MessageManager::existsAndIsCurrentThread());
+
+		m_presetValueChanged = true;
+
+		if (getProcessor().wrapperType != juce::AudioProcessor::wrapperType_AudioUnit || !_param.getDescription().isPublic)
+			return;
+
+		m_pendingHostNotifications.insert(&_param);
+
+		if (!m_hostNotifier.isTimerRunning())
+			m_hostNotifier.startTimer(10);
+	}
+
+	void Controller::notifyHostOfPresetValues()
+	{
+		// about 3000 per second. The value sent is the current one, a parameter that changed again meanwhile goes once
+		constexpr size_t maxPerTick = 32;
+
+		auto it = m_pendingHostNotifications.begin();
+
+		for (size_t i = 0; i < maxPerTick && it != m_pendingHostNotifications.end(); ++i)
+		{
+			(*it)->notifyHostOfValue();
+			it = m_pendingHostNotifications.erase(it);
+		}
+
+		if (m_pendingHostNotifications.empty())
+			m_hostNotifier.stopTimer();
+	}
+
 	void Controller::onPresetParametersChanged() const
 	{
+		if (!m_presetValueChanged)
+			return;
+
+		m_presetValueChanged = false;
+
 		// Soft knobs follow their targets via asynchronous value notifications, bring them up to date before the host
 		// reads all values. Cubase sends what it read back to the plugin later, a soft knob value read before it
 		// followed the new preset would overwrite its new target with the value of the previous preset (BUG-10335)

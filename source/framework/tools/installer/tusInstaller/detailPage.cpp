@@ -57,6 +57,7 @@ namespace pluginManager
 		, m_data(_doc.GetElementById("detail-data"))
 		, m_dataSize(_doc.GetElementById("detail-data-size"))
 		, m_backupButton(_doc.GetElementById("detail-backup"))
+		, m_openDataButton(_doc.GetElementById("detail-data-open"))
 		, m_dataNote(_doc.GetElementById("detail-data-note"))
 		, m_backupList(_doc.GetElementById("detail-backup-list"))
 		, m_partToggles(_doc.GetElementById("detail-part-toggles"))
@@ -68,6 +69,9 @@ namespace pluginManager
 
 		if (m_backupButton)
 			juceRmlUi::EventListener::Add(m_backupButton, Rml::EventId::Click, [this](Rml::Event&) { onBackup(); });
+
+		if (m_openDataButton)
+			juceRmlUi::EventListener::Add(m_openDataButton, Rml::EventId::Click, [this](Rml::Event&) { onOpenDataFolder(); });
 
 		if (m_fxToggle)
 			juceRmlUi::EventListener::Add(m_fxToggle, Rml::EventId::Click, [this](Rml::Event&) { togglePart(m_fxSelected, m_instrSelected); });
@@ -84,6 +88,9 @@ namespace pluginManager
 
 		_selected = !_selected;
 
+		if (m_onPartsChanged)
+			m_onPartsChanged(m_fxSelected, m_instrSelected);
+
 		setupPartToggles();
 
 		// Every row says something different now: what its button offers, and what the trash can
@@ -96,7 +103,7 @@ namespace pluginManager
 		*m_alive = false;
 	}
 
-	void DetailPage::show(const Product& _product, PluginManager& _pluginManager)
+	void DetailPage::show(const Product& _product, PluginManager& _pluginManager, const bool _fx, const bool _instr)
 	{
 		if (!m_page || !m_formats)
 			return;
@@ -109,8 +116,8 @@ namespace pluginManager
 		// none, and an install queue from the page before is not about this one.
 		m_pending.clear();
 		m_fxProduct = _pluginManager.getCatalog().fxProductOf(_product.product);
-		m_fxSelected = false;
-		m_instrSelected = true;
+		m_fxSelected = _fx;
+		m_instrSelected = _instr || !_fx;
 
 		// One task per product shown, so an install started here is forgotten when the page moves on.
 		m_installTask = std::make_unique<InstallTask>(_pluginManager, m_rmlComponent);
@@ -604,6 +611,15 @@ namespace pluginManager
 		if (m_backupButton)
 			m_backupButton->SetClass("disabled", m_busy || size == 0);
 
+		// Nothing to open until the plugin has started once and made it.
+		if (m_openDataButton)
+		{
+			const auto exists = juce::File(juce::String(PlatformUtils::dataFolder(m_productId))).isDirectory();
+			m_openDataButton->SetClass("disabled", !exists);
+			m_openDataButton->SetAttribute("title", exists ? PlatformUtils::dataFolder(m_productId)
+				: std::string("Not there yet: the plugin makes it the first time it starts"));
+		}
+
 		const auto backups = Backup::list(m_productId);
 
 		if (backups.empty())
@@ -752,6 +768,14 @@ namespace pluginManager
 		juce::File(juce::String(_file)).revealToUser();
 	}
 
+	void DetailPage::onOpenDataFolder() const
+	{
+		const juce::File folder(juce::String(PlatformUtils::dataFolder(m_productId)));
+
+		if (folder.isDirectory())
+			folder.startAsProcess();
+	}
+
 	void DetailPage::onDeleteBackup(const std::string& _file)
 	{
 		if (m_busy)
@@ -853,6 +877,8 @@ namespace pluginManager
 
 		// Set either way. The page is reused for every product, so one without a picture of its own
 		// would otherwise keep showing the picture of the last one that had.
+		// Hidden rather than replaced by a stand-in: a product without one shows an empty square.
 		m_thumbnailImage->SetAttribute("src", hasImage ? m_thumbnailFilename : std::string("placeholder.png"));
+		m_thumbnailImage->SetClass("none", !hasImage);
 	}
 }

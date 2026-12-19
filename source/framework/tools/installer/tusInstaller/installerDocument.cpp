@@ -125,12 +125,37 @@ namespace pluginManager
 
 		m_login = std::make_unique<LoginDialog>(_doc);
 		m_detail = std::make_unique<DetailPage>(_doc, m_dataProvider, *m_rmlComponent);
+
+		// And a click on them goes back to the row, which remembers it like a click in the list.
+		m_detail->setOnPartsChanged([this](const bool _fx, const bool _instr)
+		{
+			auto* entry = findEntry(m_detail->getProductId());
+
+			if (!entry)
+				return;
+
+			// The one being ticked first: a row refuses to have neither.
+			if (_fx)
+			{
+				entry->setFxSelected(true);
+				entry->setInstrSelected(_instr);
+			}
+			else
+			{
+				entry->setInstrSelected(true);
+				entry->setFxSelected(false);
+			}
+		});
 		m_changelog = std::make_unique<ChangelogPage>(_doc, *m_rmlComponent);
 		m_readme = std::make_unique<ReadmePage>(_doc, *m_rmlComponent);
 		m_tooltips = std::make_unique<juceRmlUi::Tooltips>(*m_rmlComponent, _doc);
 		m_pluginList = _doc.GetElementById("plugin-list");
 		m_formatToggles = _doc.GetElementById("format-toggles");
 		m_selectAll = _doc.GetElementById("select-all");
+
+		// No rows yet to tick.
+		if (m_selectAll)
+			m_selectAll->SetClass("disabled", true);
 
 		// Right-click, which RmlUi has no event of its own for.
 		if (m_pluginList)
@@ -241,7 +266,17 @@ namespace pluginManager
 			});
 		}
 
-		if (auto* preferences = _doc.GetElementById("preferences-button"))
+		// Both open a page the first catalog builds, so they start out looking as dead as they are.
+		m_preferencesButton = _doc.GetElementById("preferences-button");
+		m_offlineButton = _doc.GetElementById("offline-button");
+
+		for (auto* button : {m_preferencesButton, m_offlineButton})
+		{
+			if (button)
+				button->SetClass("disabled", true);
+		}
+
+		if (auto* preferences = m_preferencesButton)
 		{
 			juceRmlUi::EventListener::Add(preferences, Rml::EventId::Click, [this](Rml::Event&)
 			{
@@ -256,7 +291,7 @@ namespace pluginManager
 			});
 		}
 
-		if (auto* offline = _doc.GetElementById("offline-button"))
+		if (auto* offline = m_offlineButton)
 		{
 			juceRmlUi::EventListener::Add(offline, Rml::EventId::Click, [this](Rml::Event&)
 			{
@@ -482,6 +517,14 @@ namespace pluginManager
 			saveSelection();
 	}
 
+	PluginEntryController* InstallerDocument::findEntry(const std::string& _productId) const
+	{
+		const auto it = std::find_if(m_entries.begin(), m_entries.end(),
+			[&](const auto& _entry) { return _entry->getProductId() == _productId; });
+
+		return it == m_entries.end() ? nullptr : it->get();
+	}
+
 	void InstallerDocument::applySelection(PluginEntryController& _entry) const
 	{
 		const auto it = m_selection.find(_entry.getProductId());
@@ -515,8 +558,11 @@ namespace pluginManager
 
 	void InstallerDocument::updateSelectAll() const
 	{
-		if (m_selectAll)
-			m_selectAll->SetInnerRML(everythingSelected() ? "Deselect all" : "Select all");
+		if (!m_selectAll)
+			return;
+
+		m_selectAll->SetInnerRML(everythingSelected() ? "Deselect all" : "Select all");
+		m_selectAll->SetClass("disabled", m_entries.empty());
 	}
 
 	void InstallerDocument::refreshInstalled()
@@ -824,10 +870,20 @@ namespace pluginManager
 		if (!m_pluginManager)
 			return;
 
+		// The chips on the page are the ones of the row in the list, so they open the way the row has them.
+		bool fx = false;
+		bool instr = true;
+
+		if (const auto* entry = findEntry(_product.product))
+		{
+			fx = entry->isFxSelected();
+			instr = entry->isInstrSelected();
+		}
+
 		withDocument([&](Rml::ElementDocument&)
 		{
 			if (m_detail)
-				m_detail->show(_product, *m_pluginManager);
+				m_detail->show(_product, *m_pluginManager, fx, instr);
 		});
 
 		showPage(Page::Detail);
@@ -991,7 +1047,7 @@ namespace pluginManager
 			{
 				_heading->SetClass("collapsed", _folded);
 
-				for (auto* e = _heading->GetNextSibling(); e && !e->IsClassSet("plugin-category"); e = e->GetNextSibling())
+				for (auto* e = _heading->GetNextSibling(); e && !e->IsClassSet("plugin-category") && !e->IsClassSet("scroll-end"); e = e->GetNextSibling())
 					e->SetClass("folded", _folded);
 			};
 
@@ -1035,6 +1091,9 @@ namespace pluginManager
 				++shown;
 			}
 
+			// Room under the last row, see .scroll-end. Taken away with the rows on the next rebuild.
+			container->AppendChild(_doc.CreateElement("div"))->SetClassNames("scroll-end");
+
 			// Once the rows are there to hide.
 			for (auto* heading : headings)
 				fold(heading, _pluginManager.getInstallPaths().isCollapsed(heading->GetAttribute<Rml::String>("category", "")));
@@ -1046,6 +1105,12 @@ namespace pluginManager
 
 			createPreferencesPage(_doc, _pluginManager);
 			createOfflinePage(_doc, _pluginManager);
+
+			if (m_preferencesButton)
+				m_preferencesButton->SetClass("disabled", !m_preferences);
+
+			if (m_offlineButton)
+				m_offlineButton->SetClass("disabled", !m_offline);
 		});
 
 		// A refresh can take the product being shown away with it - a team logout hides everything

@@ -163,6 +163,9 @@ namespace pluginManager
 		void showReadme();
 		void showDetail(const Product& _product);
 
+		// The row of a product in the list, if it has one.
+		PluginEntryController* findEntry(const std::string& _productId) const;
+
 		void setStatusInternal(Rml::ElementDocument& _doc, const std::string& _text);
 
 		// Label, colour and whether the section is there at all, from the two flags below.
@@ -222,6 +225,8 @@ namespace pluginManager
 		// The header's Refresh, and whether there is a catalog on its way already - a second one
 		// started on top of the first would be twenty requests for an answer nobody reads.
 		Rml::Element* m_refreshButton = nullptr;
+		Rml::Element* m_preferencesButton = nullptr;
+		Rml::Element* m_offlineButton = nullptr;
 		Rml::Element* m_selfUpdate = nullptr;
 
 		// The pictures being fetched right now, by file name. Several products share one - a test

@@ -16,6 +16,10 @@ source_group("source" FILES ${SOURCES})
 
 target_include_directories(miniz PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# This project only uses miniz's in-memory compression and CRC APIs.
+# Disable ZIP archive writing APIs to avoid filesystem TOCTOU operations.
+target_compile_definitions(miniz PUBLIC MINIZ_NO_ARCHIVE_WRITING_APIS)
+
 set_property(TARGET miniz PROPERTY FOLDER "3rdparty")
 
 # Vendored third-party code - don't fail the build on its warnings.

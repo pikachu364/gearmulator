@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.15)
 option(${CMAKE_PROJECT_NAME}_SYNTH_OSIRUS "Build Osirus" on)
 option(${CMAKE_PROJECT_NAME}_SYNTH_OSTIRUS "Build OsTIrus" on)
 option(${CMAKE_PROJECT_NAME}_SYNTH_VAVRA "Build Vavra" on)
+option(${CMAKE_PROJECT_NAME}_SYNTH_GOLDFINGER "Build Goldfinger" on)
 option(${CMAKE_PROJECT_NAME}_SYNTH_XENIA "Build Xenia" on)
 option(${CMAKE_PROJECT_NAME}_SYNTH_NODALRED2X "Build NodalRed2x" on)
 option(${CMAKE_PROJECT_NAME}_SYNTH_JE8086 "Build JE-8086" on)
@@ -12,6 +13,8 @@ option(${CMAKE_PROJECT_NAME}_SYNTH_OL3S "Build OL-3S" on)
 option(${CMAKE_PROJECT_NAME}_SYNTH_CANDYVERB "Build CandyVerb" on)
 option(${CMAKE_PROJECT_NAME}_SYNTH_DIGISPACE "Build DigiSpace" on)
 option(${CMAKE_PROJECT_NAME}_SYNTH_JADE "Build Jade and Jade FX" on)
+option(${CMAKE_PROJECT_NAME}_SYNTH_SONIQVX "Build SoniqVX" on)
+option(${CMAKE_PROJECT_NAME}_SYNTH_NOVA "Build Nova" on)
 option(${CMAKE_PROJECT_NAME}_COMPONENT_DSPBRIDGE "Build the DSPBridge server" on)
 
 # ----------------- Add our cmake scripts to IDE
@@ -85,6 +88,8 @@ add_subdirectory(axel)
 add_subdirectory(waldi)
 add_subdirectory(claudia)
 add_subdirectory(ronaldo)
+add_subdirectory(enzo)
+add_subdirectory(nova)
 
 # ----------------- Installer
 

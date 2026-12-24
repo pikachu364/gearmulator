@@ -67,6 +67,13 @@ Summary:        Waldorf microQ emulation
 Vavra emulates the Waldorf microQ, as VST2, VST3, CLAP and LV2 plugins. It
 needs a firmware ROM image from the hardware, which is not included.
 
+%package -n theusualsuspects-goldfinger
+Summary:        Waldorf Q emulation
+
+%description -n theusualsuspects-goldfinger
+Goldfinger emulates the Waldorf Q, as VST2, VST3, CLAP and LV2 plugins. It
+needs a firmware ROM image from the hardware, which is not included.
+
 %package -n theusualsuspects-xenia
 Summary:        Waldorf Microwave II and XT emulation
 
@@ -90,6 +97,14 @@ Summary:        Roland JP-8000 emulation
 JE-8086 emulates the Roland JP-8000, as VST2, VST3, CLAP and LV2 plugins. It
 needs a firmware ROM image from the hardware, which is not included.
 
+%package -n theusualsuspects-bluegiant
+Summary:        Novation Supernova II and Nova II emulation
+
+%description -n theusualsuspects-bluegiant
+BlueGiant emulates the Novation Supernova II and Nova II, as VST2, VST3, CLAP
+and LV2 plugins. It needs a firmware ROM image from the hardware, which is not
+included.
+
 %package -n theusualsuspects-88emu
 Summary:        Roland Sound Canvas, MT-32 and CM emulation
 
@@ -107,6 +122,14 @@ Summary:        Roland JD-990 emulation
 %description -n theusualsuspects-jade
 Jade emulates the Roland JD-990, as VST2, VST3, CLAP and LV2 plugins. It
 needs a firmware ROM image from the hardware, which is not included.
+
+%package -n theusualsuspects-soniqvx
+Summary:        Ensoniq VFX and SD-1 emulation
+
+%description -n theusualsuspects-soniqvx
+SoniqVX emulates the Ensoniq VFX, VFX-SD and SD-1, as VST2, VST3, CLAP and
+LV2 plugins. It needs firmware and wave ROM images from the hardware, which
+are not included.
 
 %package -n theusualsuspects-candyverb
 Summary:        Roland DEP-5 emulation
@@ -227,6 +250,17 @@ find %{buildroot}%{_prefix}/lib -name '*.so' ! -perm -0100 -exec chmod 0755 {} +
 %{_prefix}/lib/clap/Vavra.clap
 %{_prefix}/lib/lv2/Vavra.lv2
 
+%files -n theusualsuspects-goldfinger
+%license LICENSE.md
+%dir %{_prefix}/lib/vst
+%dir %{_prefix}/lib/vst3
+%dir %{_prefix}/lib/clap
+%dir %{_prefix}/lib/lv2
+%{_prefix}/lib/vst/Goldfinger.so
+%{_prefix}/lib/vst3/Goldfinger.vst3
+%{_prefix}/lib/clap/Goldfinger.clap
+%{_prefix}/lib/lv2/Goldfinger.lv2
+
 %files -n theusualsuspects-xenia
 %license LICENSE.md
 %dir %{_prefix}/lib/vst
@@ -260,6 +294,17 @@ find %{buildroot}%{_prefix}/lib -name '*.so' ! -perm -0100 -exec chmod 0755 {} +
 %{_prefix}/lib/clap/JE8086.clap
 %{_prefix}/lib/lv2/JE8086.lv2
 
+%files -n theusualsuspects-bluegiant
+%license LICENSE.md
+%dir %{_prefix}/lib/vst
+%dir %{_prefix}/lib/vst3
+%dir %{_prefix}/lib/clap
+%dir %{_prefix}/lib/lv2
+%{_prefix}/lib/vst/BlueGiant.so
+%{_prefix}/lib/vst3/BlueGiant.vst3
+%{_prefix}/lib/clap/BlueGiant.clap
+%{_prefix}/lib/lv2/BlueGiant.lv2
+
 %files -n theusualsuspects-88emu
 %license LICENSE.md
 %doc doc/readme/88emuPlayer.md
@@ -276,6 +321,17 @@ find %{buildroot}%{_prefix}/lib -name '*.so' ! -perm -0100 -exec chmod 0755 {} +
 %{_prefix}/lib/vst3/Jade.vst3
 %{_prefix}/lib/clap/Jade.clap
 %{_prefix}/lib/lv2/Jade.lv2
+
+%files -n theusualsuspects-soniqvx
+%license LICENSE.md
+%dir %{_prefix}/lib/vst
+%dir %{_prefix}/lib/vst3
+%dir %{_prefix}/lib/clap
+%dir %{_prefix}/lib/lv2
+%{_prefix}/lib/vst/SoniqVX.so
+%{_prefix}/lib/vst3/SoniqVX.vst3
+%{_prefix}/lib/clap/SoniqVX.clap
+%{_prefix}/lib/lv2/SoniqVX.lv2
 
 %files -n theusualsuspects-candyverb
 %license LICENSE.md

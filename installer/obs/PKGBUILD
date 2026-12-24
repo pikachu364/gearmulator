@@ -8,11 +8,14 @@ pkgname=(
   theusualsuspects-osirus
   theusualsuspects-ostirus
   theusualsuspects-vavra
+  theusualsuspects-goldfinger
   theusualsuspects-xenia
   theusualsuspects-nodalred2x
   theusualsuspects-je8086
+  theusualsuspects-bluegiant
   theusualsuspects-88emu
   theusualsuspects-jade
+  theusualsuspects-soniqvx
   theusualsuspects-candyverb
   theusualsuspects-digispace
   theusualsuspects-ol3s
@@ -88,6 +91,11 @@ package_theusualsuspects-vavra() {
   _package_synth Vavra
 }
 
+package_theusualsuspects-goldfinger() {
+  pkgdesc='Waldorf Q emulation (VST2, VST3, CLAP, LV2)'
+  _package_synth Goldfinger
+}
+
 package_theusualsuspects-xenia() {
   pkgdesc='Waldorf Microwave II and XT emulation (VST2, VST3, CLAP, LV2)'
   _package_synth Xenia
@@ -103,6 +111,11 @@ package_theusualsuspects-je8086() {
   _package_synth JE8086
 }
 
+package_theusualsuspects-bluegiant() {
+  pkgdesc='Novation Supernova II and Nova II emulation (VST2, VST3, CLAP, LV2)'
+  _package_synth BlueGiant
+}
+
 package_theusualsuspects-88emu() {
   pkgdesc='Roland Sound Canvas, MT-32 and CM emulation (88emuPlayer and 88EmuCli)'
   install -d "$pkgdir/usr/bin"
@@ -114,6 +127,11 @@ package_theusualsuspects-88emu() {
 package_theusualsuspects-jade() {
   pkgdesc='Roland JD-990 emulation (VST2, VST3, CLAP, LV2)'
   _package_synth Jade
+}
+
+package_theusualsuspects-soniqvx() {
+  pkgdesc='Ensoniq VFX, VFX-SD and SD-1 emulation (VST2, VST3, CLAP, LV2)'
+  _package_synth SoniqVX
 }
 
 package_theusualsuspects-candyverb() {

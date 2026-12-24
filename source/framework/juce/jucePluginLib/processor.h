@@ -92,7 +92,7 @@ namespace pluginLib
 		Processor(const BusesProperties& _busesProperties, Properties _properties);
 		~Processor() override;
 
-		void addMidiEvent(const synthLib::SMidiEvent& _ev);
+		virtual void addMidiEvent(const synthLib::SMidiEvent& _ev);
 
 		void handleIncomingMidiMessage(juce::MidiInput* _source, const juce::MidiMessage& _message);
 
@@ -160,6 +160,10 @@ namespace pluginLib
 		
 		float getOutputGain() const { return m_outputGain; }
 		void setOutputGain(const float _gain) { m_outputGain = _gain; }
+
+		// MIDI that a control of the editor makes for other devices: to the host and the physical MIDI output, not to
+		// the emulated device
+		void sendMidiOutput(const synthLib::SMidiEvent& _event);
 
 		// Teardown starts here: no MIDI reaches the translator, the controller or the device afterwards, and calls
 		// that are in progress have returned. Idempotent; destroyEditorState() and the destructor call it.
@@ -252,6 +256,10 @@ namespace pluginLib
 
 		const synthLib::MidiRoutingMatrix& getMidiRoutingMatrix() const { return m_midiRoutingMatrix; }
 		synthLib::MidiRoutingMatrix& getMidiRoutingMatrix() { return m_midiRoutingMatrix; }
+
+		// Queues an event for the host's MIDI output, sent at the start of the next block, if the routing matrix lets
+		// its source reach the host. For something the editor does that a DAW should record. Any thread
+		void sendMidiToHost(const synthLib::SMidiEvent& _event);
 
 		MidiLearnTranslator* getMidiLearnTranslator() { return m_midiLearnTranslator.get(); }
 

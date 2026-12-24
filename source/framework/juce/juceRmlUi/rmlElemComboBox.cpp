@@ -11,6 +11,7 @@
 #include "RmlUi/Core/ComputedValues.h"
 #include "RmlUi/Core/Context.h"
 #include "RmlUi/Core/ElementDocument.h"
+#include "RmlUi/Core/ElementUtilities.h"
 
 #include "juce_gui_basics/juce_gui_basics.h"
 
@@ -32,9 +33,15 @@ namespace juceRmlUi
 		RemoveEventListener(Rml::EventId::Drag, this);
 	}
 
-	void ElemComboBox::setEntries(const std::vector<Entry>& _options)
+	void ElemComboBox::setEntries(const std::vector<Entry>& _options, const bool _setRange)
 	{
 		m_options = _options;
+
+		if (!_setRange)
+		{
+			updateValueText();
+			return;
+		}
 
 		if (m_options.empty())
 		{
@@ -379,6 +386,17 @@ namespace juceRmlUi
 		}
 	}
 
+	void ElemComboBox::OnResize()
+	{
+		ElemValue::OnResize();
+
+		if (getProperty("min-text-scale", 1.0f) >= 1.0f)
+			return;
+
+		m_valueTextDirty = true;
+		RmlComponent::requestUpdate(this);
+	}
+
 	int ElemComboBox::getIndexFromValue(int _value) const
 	{
 		for (size_t i = 0; i < m_options.size(); ++i)
@@ -391,7 +409,7 @@ namespace juceRmlUi
 
 	bool ElemComboBox::updateValueText()
 	{
-		if (m_options.empty())
+		if (m_options.empty() && !m_fallbackText)
 			return false;
 
 		if (!GetOwnerDocument())
@@ -403,16 +421,22 @@ namespace juceRmlUi
 		const auto value = getValue();
 
 		std::string text;
+		bool found = false;
 
 		for (const auto & option : m_options)
 		{
 			if (option.value == static_cast<int>(value))
 			{
 				text = option.text;
+				found = true;
 				break;
 			}
 		}
 
+		if (!found && m_fallbackText)
+			text = m_fallbackText(static_cast<int>(value));
+
+		const auto plainText = text;
 		text = Rml::StringUtilities::EncodeRml(text);
 
 //		SetProperty("decorator", "text(\"" + text + "\" inherit-color left center) content-box");
@@ -443,7 +467,27 @@ namespace juceRmlUi
 
 		m_textElem->SetProperty(Rml::PropertyId::PointerEvents, Rml::Style::PointerEvents::None);
 		m_textElem->SetInnerRML(text);
+		fitText(plainText);
 
 		return true;
+	}
+
+	void ElemComboBox::fitText(const std::string& _text)
+	{
+		const auto minScale = getProperty("min-text-scale", 1.0f);
+		if (minScale >= 1.0f)
+			return;
+
+		// not known before the first layout, OnResize() comes back here. One pixel for rounded glyph positions
+		const auto available = GetBox().GetSize(Rml::BoxArea::Content).x - 1.0f;
+		const auto width = static_cast<float>(Rml::ElementUtilities::GetStringWidth(this, _text));
+
+		if (available <= 0.0f || width <= available)
+		{
+			m_textElem->RemoveProperty(Rml::PropertyId::FontSize);
+			return;
+		}
+
+		m_textElem->SetProperty(Rml::PropertyId::FontSize, Rml::Property(100.0f * std::max(minScale, available / width), Rml::Unit::PERCENT));
 	}
 }

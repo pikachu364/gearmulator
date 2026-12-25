@@ -1,7 +1,8 @@
-set(products 
+set(products
 	gearmulator_SYNTH_OSIRUS
 	gearmulator_SYNTH_OSTIRUS
 	gearmulator_SYNTH_VAVRA
+	gearmulator_SYNTH_GOLDFINGER
 	gearmulator_SYNTH_XENIA
 	gearmulator_SYNTH_NODALRED2X
 	gearmulator_SYNTH_JE8086
@@ -11,6 +12,8 @@ set(products
 	gearmulator_SYNTH_CANDYVERB
 	gearmulator_SYNTH_DIGISPACE
 	gearmulator_SYNTH_JADE
+	gearmulator_SYNTH_SONIQVX
+	gearmulator_SYNTH_NOVA
 	gearmulator_COMPONENT_DSPBRIDGE
 	gearmulator_BUILD_INSTALLER
 )

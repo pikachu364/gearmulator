@@ -3,6 +3,8 @@
 #include "rmlElemValue.h"
 #include "rmlMenu.h"
 
+#include <functional>
+
 #include "baseLib/event.h"
 
 #include "RmlUi/Core/EventListener.h"
@@ -28,7 +30,9 @@ namespace juceRmlUi
 		explicit ElemComboBox(Rml::CoreInstance& _coreInstance, const Rml::String& _tag);
 		~ElemComboBox() override;
 
-		void setEntries(const std::vector<Entry>& _options);
+		// _setRange: the largest value of the entries becomes the maximum. Without it the value and its range stay as
+		// they are, for a list that leaves out values the parameter can have
+		void setEntries(const std::vector<Entry>& _options, bool _setRange = true);
 		void setOptions(const std::vector<Rml::String>& _options);
 
 		void addOption(const Rml::String& _option);
@@ -59,10 +63,14 @@ namespace juceRmlUi
 
 		void OnAttributeChange(const Rml::ElementAttributes& _changedAttributes) override;
 
+		// The text shown for a value no entry has, empty by default
+		void setFallbackText(std::function<std::string(int)> _fallback) { m_fallbackText = std::move(_fallback); m_valueTextDirty = true; }
+
 		void setSelectedIndex(size_t _index, bool _sendChangeEvent = true);
 		int getSelectedIndex() const;
 
 		void OnUpdate() override;
+		void OnResize() override;
 
 	private:
 		int getIndexFromValue(int _value) const;
@@ -71,14 +79,18 @@ namespace juceRmlUi
 
 		bool updateValueText();
 
+		// The property min-text-scale below 1 shrinks a text that is wider than the box, down to that share of its size
+		void fitText(const std::string& _text);
+
 		std::vector<Entry> m_options;
 		baseLib::EventListener<Rml::String> m_onOptionSelected;
 
 		std::shared_ptr<Menu> m_menu;
 		Rml::Element* m_textElem = nullptr;
 
-		bool m_valueTextDirty;
+		bool m_valueTextDirty = false;
 		bool m_collapseDuplicates = false;
+		std::function<std::string(int)> m_fallbackText;
 
 		float m_wheelAccum = 0.0f;	// wheel delta short of a notch
 

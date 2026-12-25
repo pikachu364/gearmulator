@@ -1512,10 +1512,33 @@ namespace pluginLib
 		return m_programName;
 	}
 
+	void Processor::sendMidiToHost(const synthLib::SMidiEvent& _event)
+	{
+		if (m_midiRoutingMatrix.enabled(_event, synthLib::MidiEventSource::Host))
+			addHostMidiFeedback(_event);
+	}
+
 	void Processor::addHostMidiFeedback(const synthLib::SMidiEvent& _event)
 	{
 		const std::scoped_lock lock(m_hostFeedbackMutex);
 		m_hostFeedbackQueue.push_back(_event);
+	}
+
+	void Processor::sendMidiOutput(const synthLib::SMidiEvent& _event)
+	{
+		// The control is part of the editor, on the hardware it is one of the front panel, whose MIDI leaves through the
+		// output of the device. By default the first goes to the host, the second to the physical output
+		const auto enabled = [&](const synthLib::MidiEventSource _destination)
+		{
+			const auto type = synthLib::MidiRoutingMatrix::getEventType(_event);
+			return m_midiRoutingMatrix.enabled(synthLib::MidiEventSource::Editor, _destination, type)
+				|| m_midiRoutingMatrix.enabled(synthLib::MidiEventSource::Device, _destination, type);
+		};
+
+		if (enabled(synthLib::MidiEventSource::Host))
+			addHostMidiFeedback(_event);
+		if (enabled(synthLib::MidiEventSource::Physical))
+			m_midiPorts.send(_event);
 	}
 
 	void Processor::changeProgramName(int _index, const juce::String& _newName)

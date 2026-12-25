@@ -18,14 +18,17 @@ pipeline {
 		booleanParam(name: 'SynthOsirus', defaultValue: true, description: '')
 		booleanParam(name: 'SynthOsTIrus', defaultValue: true, description: '')
 		booleanParam(name: 'SynthVavra', defaultValue: true, description: '')
+		booleanParam(name: 'SynthGoldfinger', defaultValue: true, description: '')
 		booleanParam(name: 'SynthXenia', defaultValue: true, description: '')
 		booleanParam(name: 'SynthNodalRed2x', defaultValue: true, description: '')
 		booleanParam(name: 'SynthJe8086', defaultValue: true, description: '')
 		booleanParam(name: 'SynthSxx330', defaultValue: true, description: 'SRV-330, SDE-330 and SDX-330 - one family, one flag')
 		booleanParam(name: 'SynthJade', defaultValue: true, description: '')
+		booleanParam(name: 'SynthSoniqVX', defaultValue: true, description: '')
 		booleanParam(name: 'SynthDigiSpace', defaultValue: true, description: '')
 		booleanParam(name: 'SynthOL3S', defaultValue: true, description: '')
 		booleanParam(name: 'SynthCandyVerb', defaultValue: true, description: '')
+		booleanParam(name: 'SynthNova', defaultValue: true, description: '')
 		booleanParam(name: 'DSPBridge', defaultValue: true, description: '')
 		booleanParam(name: 'PluginManager', defaultValue: true, description: '')
 	}
@@ -53,14 +56,17 @@ pipeline {
 					if(params.SynthOsirus)			    env.childDisplayName += " Sabc"
 					if(params.SynthOsTIrus)			    env.childDisplayName += " Sti"
 					if(params.SynthVavra)			    env.childDisplayName += " SmQ"
+					if(params.SynthGoldfinger)		    env.childDisplayName += " Sgf"
 					if(params.SynthXenia)			    env.childDisplayName += " Sxt"
 					if(params.SynthNodalRed2x)          env.childDisplayName += " Sn2x"
 					if(params.SynthJe8086)              env.childDisplayName += " Sje"
 					if(params.SynthSxx330)              env.childDisplayName += " Sxx3"
 					if(params.SynthJade)                env.childDisplayName += " Sjade"
+					if(params.SynthSoniqVX)             env.childDisplayName += " Ssvx"
 					if(params.SynthDigiSpace)           env.childDisplayName += " Sdgs"
 					if(params.SynthOL3S)                env.childDisplayName += " Sol3"
 					if(params.SynthCandyVerb)           env.childDisplayName += " Scv"
+					if(params.SynthNova)                env.childDisplayName += " Snova"
 					if(params.DSPBridge)	    	    env.childDisplayName += " Net"
 					if(params.PluginManager)            env.childDisplayName += " PM"
 
@@ -70,14 +76,17 @@ pipeline {
                         "-Dgearmulator_SYNTH_OSIRUS=" + (params.SynthOsirus ? "on" : "off") +
                         " -Dgearmulator_SYNTH_OSTIRUS=" + (params.SynthOsTIrus ? "on" : "off") +
                         " -Dgearmulator_SYNTH_VAVRA=" + (params.SynthVavra ? "on" : "off") +
+                        " -Dgearmulator_SYNTH_GOLDFINGER=" + (params.SynthGoldfinger ? "on" : "off") +
                         " -Dgearmulator_SYNTH_XENIA=" + (params.SynthXenia ? "on" : "off") +
                         " -Dgearmulator_SYNTH_NODALRED2X=" + (params.SynthNodalRed2x ? "on" : "off") +
                         " -Dgearmulator_SYNTH_JE8086=" + (params.SynthJe8086 ? "on" : "off") +
                         " -Dgearmulator_SYNTH_SXX330=" + (params.SynthSxx330 ? "on" : "off") +
                         " -Dgearmulator_SYNTH_JADE=" + (params.SynthJade ? "on" : "off") +
+                        " -Dgearmulator_SYNTH_SONIQVX=" + (params.SynthSoniqVX ? "on" : "off") +
                         " -Dgearmulator_SYNTH_DIGISPACE=" + (params.SynthDigiSpace ? "on" : "off") +
                         " -Dgearmulator_SYNTH_OL3S=" + (params.SynthOL3S ? "on" : "off") +
                         " -Dgearmulator_SYNTH_CANDYVERB=" + (params.SynthCandyVerb ? "on" : "off") +
+                        " -Dgearmulator_SYNTH_NOVA=" + (params.SynthNova ? "on" : "off") +
                         " -Dgearmulator_COMPONENT_DSPBRIDGE=" + (params.DSPBridge ? "on" : "off") +
                         " -Dgearmulator_BUILD_INSTALLER=" + (params.PluginManager ? "on" : "off")
 

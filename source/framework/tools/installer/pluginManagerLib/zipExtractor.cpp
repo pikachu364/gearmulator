@@ -207,8 +207,13 @@ namespace pluginManager
 
 		probe.deleteFile();
 
-		if (!probe.create().wasOk())
+		if (const auto created = probe.create(); !created.wasOk())
 		{
+			// What the system said goes into the log only: it is what tells a folder that belongs to
+			// somebody else from one the system does not let this program into (BUG-10648).
+			Log::write("Cannot write to " + dir.getFullPathName().toStdString() + ": " +
+				created.getErrorMessage().toStdString());
+
 			_error = cannotWrite(dir);
 			return WriteAccess::NeedsRights;
 		}
@@ -656,7 +661,7 @@ namespace pluginManager
 
 	bool ZipExtractor::isBuildFile(const juce::String& _relativePath)
 	{
-		const auto path = _relativePath.replaceCharacter('\\\\', '/');
+		const auto path = _relativePath.replaceCharacter('\\', '/');
 
 		if (path.contains(".dSYM/"))
 			return true;
@@ -676,5 +681,4 @@ namespace pluginManager
 
 		return false;
 	}
-
 }

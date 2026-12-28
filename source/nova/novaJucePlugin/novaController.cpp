@@ -13,6 +13,7 @@
 
 #include "novaPluginProcessor.h"
 
+#include <algorithm>
 #include <map>
 #include <mutex>
 #include <string>
@@ -489,16 +490,13 @@ namespace novaJucePlugin
 			m_state.receive(e);
 		}
 
-		if(parseGlobalDump(_msg, _source))
-			return true;
-		if(parseProgramDump(_msg, _source))
-			return true;
-		if(parsePerformanceDump(_msg, _source))
-			return true;
-		if(parsePerformanceExtDump(_msg, _source))
-			return true;
+		if(!parseGlobalDump(_msg, _source) && !parseProgramDump(_msg, _source) &&
+			!parsePerformanceDump(_msg, _source) && !parsePerformanceExtDump(_msg, _source))
+			return false;
 
-		return false;
+		// the values of a dump reach the host with this only (BUG-10663)
+		onPresetParametersChanged();
+		return true;
 	}
 
 	void Controller::onLcdChanged(const std::array<char, 44>& _lcd)
@@ -1191,16 +1189,20 @@ namespace novaJucePlugin
 				values[key] = static_cast<pluginLib::ParamValue>((_sysex[idx] >> f.shift) & f.mask);
 			}
 
-			// UnisonVoices: byte 238 bits 2-6 use a non-linear firmware encoding (see nova::decodeUnisonVoices);
-			// the generic layout parse above leaves the raw 5-bit field in `values`, decode it to the UI value.
-			uint32_t unisonIdx = 0;
-			if(descs.getIndexByName(unisonIdx, "UnisonVoices"))
+			// The generic layout parse above leaves the raw field in `values`, decode the ones that are not the UI value
+			const auto decode = [&](const char* _name, uint8_t (*_func)(uint8_t))
 			{
-				const pluginLib::MidiPacket::ParamIndex key{pluginLib::MidiPacket::AnyPart, unisonIdx};
-				auto it = values.find(key);
+				uint32_t index = 0;
+				if(!descs.getIndexByName(index, _name))
+					return;
+				const auto it = values.find({pluginLib::MidiPacket::AnyPart, index});
 				if(it != values.end())
-					it->second = static_cast<pluginLib::ParamValue>(nova::decodeUnisonVoices(static_cast<uint8_t>(it->second)));
-			}
+					it->second = static_cast<pluginLib::ParamValue>(_func(static_cast<uint8_t>(it->second)));
+			};
+
+			// byte 238 bits 2-6 use a non-linear firmware encoding
+			decode("UnisonVoices", nova::decodeUnisonVoices);
+			decode("ArpGateTime", [](const uint8_t _value) { return _value ? _value : nova::ArpGateTimeDefault; });
 
 			applyParsedParams(_part, values);
 		};
@@ -1277,7 +1279,10 @@ namespace novaJucePlugin
 				if(nrpnRaw == static_cast<uint16_t>(nova::NRPN::MultiPurposePackedNRPN84) &&
 				   (value == static_cast<uint8_t>(nova::PackedNRPN84::PartEffectsUsedProgram) ||
 				    value == static_cast<uint8_t>(nova::PackedNRPN84::PartEffectsUsedPart)))
+				{
 					refreshPartFx(channel);
+					onPresetParametersChanged();
+				}
 
 				return handled;
 			}
@@ -1308,6 +1313,8 @@ namespace novaJucePlugin
 					param->setValueFromSynth(static_cast<int>(_value) - mapping.absMin, origin);
 					if(param->getDescription().name == "FilterSlope")
 						followFilterSlope(_part);
+					else if(param->getDescription().name == "ChorusType")
+						followChorusType(_part);
 				}
 				return true;
 			}
@@ -1460,6 +1467,8 @@ namespace novaJucePlugin
 			auto absValue = static_cast<uint8_t>(_value);
 			if(novaParam->isPackedNRPN())
 				absValue = novaParam->minValue + static_cast<uint8_t>(_value);
+			else if(novaParam->nrpn == nova::NRPN::ArpGateTime)
+				absValue = std::max<uint8_t>(absValue, 1);	// the synth ignores 0, see nova::ArpGateTimeDefault
 
 			editViaNRPN(channel, novaParam->nrpn, absValue);
 		}
@@ -1469,13 +1478,24 @@ namespace novaJucePlugin
 		// the flag is for). Nothing arrives to tell us, so re-read the block into the panel ourselves. The
 		// NRPN above has already flipped the cached poly_flags, so this resolves to the new block.
 		if(desc.name == "PartEffectsUsed")
+		{
 			refreshPartFx(part);
+			onPresetParametersChanged();
+		}
 
 		if(voiceModeOfPart)
 			afterPartPolyphonyEdit();
 
 		if(desc.name == "FilterSlope")
 			followFilterSlope(part);
+		else if(desc.name == "ChorusType")
+			followChorusType(part);
+	}
+
+	void Controller::followChorusType(const uint8_t _part)
+	{
+		if(auto* p = getParameter("ExtraChorusTypes", _part))
+			p->setValueFromSynth(0, pluginLib::Parameter::Origin::Derived);
 	}
 
 	void Controller::followFilterSlope(const uint8_t _part)

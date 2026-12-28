@@ -22,6 +22,60 @@ Plugin Manager:
 
 - [Fix] A plugin that the product list names twice was shown twice.
 
+BlueGiant:
+
+- [Imp] BUG-10651 BlueGiant plays with an OS update as its only ROM. It was
+        silent, as such a file has no global settings and no sounds. It starts
+        with default settings and sounds of the OS now, and tells once that the
+        factory programs, performances, drum maps and arpeggiator patterns are
+        missing.
+
+- [Fix] BUG-10659 Chorus Feedback goes from -64 to +63, as on the synth and in
+        its manual. So do Sync Skew, the velocity, key tracking and level track
+        of the envelopes, Overdrive Curve, Bass, Treble, the output level of
+        the distortion, Boost, Depth and Spread of the comb filter, the mod
+        wheel amounts of delay, reverb and chorus, and Master Tune. They were
+        shown as 0 to 127, and their default is the middle now.
+
+- [Fix] BUG-10659 Filter Tracking and the LFO Offset go from 0 to 127 and were
+        shown as -64 to +63. The LFO wave of the chorus, the pan position, the
+        arpeggiator's gate time and several notes are shown as the synth
+        does: Triangle, L 63 to R 63, percent and C-2 to G8. The sound of
+        existing projects does not change.
+
+- [Fix] BUG-10658 The arpeggiator's Gate knob was at 0 for most programs,
+        although they play long notes, and moving it back to 0 did not bring
+        them back. A program that has no gate time set, as all factory programs,
+        plays 75 percent, and the knob shows that now. Its lowest position is 1
+        percent, as on the synth.
+
+- [Fix] BUG-10661 The label of the Wheel Depth knobs of Reverb, Delay, Chorus
+        and Distortion was misspelled
+
+- [Fix] BUG-10663 The host was not told about the new parameter values when a
+        program or performance was loaded. A controller or a generic editor
+        that shows the parameters of the plugin kept the old values
+
+- [Fix] BUG-10663 MIDI Learn: controls behind an open "More" panel no longer
+        cover the knobs of the panel and take their clicks
+
+- [Fix] BUG-10660 The LFO wave of the chorus was a button that only knew the
+        two ends of its range, which are both a sine. It is a knob now. So are
+        the sync key follow of the oscillators and the note a drum is played
+        with, which were buttons, too
+
+- [Fix] The button Ex Type of the chorus is a list with the types it stands
+        for: Ensemble and Rotary Speaker, it could not select Ensemble. A project
+        saved after one of them was replaced by another chorus type came back
+        with the old one
+
+Goldfinger:
+
+- [Imp] BUG-10347 Xphorm can blend toward any sound of the patch browser: right
+        click it and choose "Use as Xphorm target". microQ sounds and sounds of
+        older Q versions work, too. The Xphorm section shows the name of the
+        target, which is saved with the sound and the project as before.
+
 2.2.32:
 
 Framework:

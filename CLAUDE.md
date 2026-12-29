@@ -310,3 +310,12 @@ with `{"name":"x.y.z","released":true}`, then move it to the top (newest first) 
 `doc/changelog.txt` is the source of truth for release notes.
 
 **Changelog conventions:** `- [Fix] description` for fixes, `- [Imp] description` for improvements. Continuation lines indent 8 spaces. Group by version, then by section — `Framework:` for shared changes, then per-synth (`Osirus:`, `JE8086:`, `Vavra/Xenia:`). Framework entries apply to all synths.
+
+## コミットの決まり（pikachu364/gearmulator）
+
+このフォークでは、上の「Git Conventions」にある `Co-authored-by` を入れないという決まりより、次の決まりを優先する。
+
+- コミットする前に、作成者（Author）と登録者（Committer）を pikachu364 に設定する。名前とメールは、コミット 688556d と同じものを使う。
+- 上のコミットが見つからないときは、コミットせずに確認する。
+- コミット文の最後に、使ったモデル名で `Co-Authored-By:` の行を入れる。例: `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`
+- `Claude-Session:` の行は入れない。

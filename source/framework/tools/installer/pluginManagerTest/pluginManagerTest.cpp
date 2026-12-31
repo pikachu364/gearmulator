@@ -706,7 +706,8 @@ namespace
 
 		std::string url(const std::string& _path) const
 		{
-			auto path = dir.getChildFile(juce::String(_path)).getFullPathName().toStdString();
+			// Slashes as in the address of a server, which is what a folder's name is read from.
+			auto path = dir.getChildFile(juce::String(_path)).getFullPathName().replaceCharacter('\\', '/').toStdString();
 
 			// A folder keeps its trailing separator, which is what the rest of the library appends
 			// a file name to. getChildFile drops it.
@@ -1127,6 +1128,7 @@ namespace
 		fixture.write("products.json", R"({"products":[
 			{"product":"Synth-1000","slug":"synth-1000","name":"Synth 1000","files":[
 				{"folder":"presets","urls":[")" + url("files/Factory.mid") + R"("]},
+				{"folder":"roms","urls":[")" + url("files/Factory.mid") + R"("]},
 				{"folder":"skins/extra","urls":[")" + url("files/Night.skin") + R"(",
 					{"url":")" + url("files/Night.skin") + R"(","path":"foo/bar/Renamed.skin"},
 					{"url":")" + url("files/Night.skin") + R"(","path":"deep/"},
@@ -1160,6 +1162,8 @@ namespace
 
 			// What the user changed is kept while the server has nothing newer...
 			TEST_ASSERT(product.getChildFile("presets/Factory.mid").replaceWithText("mine"));
+			TEST_ASSERT(product.getChildFile("roms/Factory.mid").loadFileAsString() == "factory");
+			TEST_ASSERT(product.getChildFile("roms/Factory.mid").replaceWithText("my dump"));
 			pm.installAdditionalFiles(build, message);
 			TEST_ASSERT(product.getChildFile("presets/Factory.mid").loadFileAsString() == "mine");
 
@@ -1168,6 +1172,9 @@ namespace
 				.setLastModificationTime(juce::Time::getCurrentTime() + juce::RelativeTime::hours(1)));
 			pm.installAdditionalFiles(build, message);
 			TEST_ASSERT(product.getChildFile("presets/Factory.mid").loadFileAsString() == "factory");
+
+			// But never a ROM: it may be the user's own dump, under the same name.
+			TEST_ASSERT(product.getChildFile("roms/Factory.mid").loadFileAsString() == "my dump");
 
 			// A product that lists none brings none, and that is no failure.
 			Asset other;
@@ -1459,6 +1466,46 @@ namespace
 
 		root.deleteRecursively();
 #endif
+	}
+
+	// Most macOS archives had an Icon.icns beside the plugin, each its own. The last copy of a run wrote
+	// over those of the others, which then read as not arrived although their plugins had (BUG-10648).
+	void testCopiesThatShareAFileArrive()
+	{
+		const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+			.getChildFile("pluginManagerTest-arrived-" + juce::String(juce::Random::getSystemRandom().nextInt64()));
+
+		const auto target = root.getChildFile("target");
+		TEST_ASSERT(target.createDirectory().wasOk());
+
+		std::vector<ElevatedTask::Job> jobs;
+
+		for (const juce::String name : {"One", "Two"})
+		{
+			const auto staging = root.getChildFile(name);
+
+			TEST_ASSERT(staging.getChildFile(name + ".component").createDirectory().wasOk());
+			TEST_ASSERT(staging.getChildFile(name + ".component/binary").replaceWithText(name));
+			TEST_ASSERT(staging.getChildFile("Icon.icns").replaceWithText("icon of " + name));
+
+			std::string error;
+			jobs.push_back({staging.getFullPathName().toStdString(), target.getFullPathName().toStdString()});
+			TEST_ASSERT(ZipExtractor::copyInto(jobs.back().sourceDir, jobs.back().targetDir, error));
+		}
+
+		std::string difference;
+		TEST_ASSERT(ElevatedTask::arrived(jobs, 0, difference));
+		TEST_ASSERT(ElevatedTask::arrived(jobs, 1, difference));
+
+		// The plugin itself still has to be the new one, and so does the file for the copy that was last.
+		TEST_ASSERT(target.getChildFile("One.component/binary").replaceWithText("old"));
+		TEST_ASSERT(!ElevatedTask::arrived(jobs, 0, difference));
+		TEST_ASSERT(difference.find("One.component") != std::string::npos);
+
+		TEST_ASSERT(target.getChildFile("Icon.icns").replaceWithText("icon of One"));
+		TEST_ASSERT(!ElevatedTask::arrived(jobs, 1, difference));
+
+		root.deleteRecursively();
 	}
 
 	// A folder this user owns is still copied into there and then. Collecting those as well would
@@ -2064,9 +2111,73 @@ namespace
 		TEST_ASSERT(owner && owner->product == "Synth-1000TestConsole");
 		TEST_ASSERT(pm.credentialsFor(console).user == "donator");
 
-		// The same build in another product's folder gets that folder's login, here none.
+		// The same build in another product's folder gets that folder's login. There is none here, and
+		// the team login opens it.
 		console.url = "https://server.test/builds/prototype-9/donators/TheUsualSuspects-Synth-1000TestConsole-2.2.19-win64.zip";
-		TEST_ASSERT(!pm.credentialsFor(console).valid());
+		TEST_ASSERT(pm.credentialsFor(console).user == "team");
+
+		// Which does not make it a donator login: not one to show as stored, nor one to share.
+		TEST_ASSERT(!pm.isLoggedIn(Channel::Donators, "prototype-9"));
+		TEST_ASSERT(!pm.getLogin(Channel::Donators, "prototype-9").valid());
+
+		auto noTeam = makeManager(false);
+		TEST_ASSERT(!noTeam.credentialsFor(console).valid());
+	}
+
+	// A performance test ships from the folder of its plugin, and what gives it a row is being named in
+	// the products.json there, after the plugin. For a donator, who has no other list that names it, and
+	// for the team, without a build of it in the internal folder.
+	void testADonatorFolderCanNameFurtherPrograms()
+	{
+		const Fixture fixture;
+
+		fixture.write("builds/prototype-9/donators/index.html",
+			R"(<a href="TheUsualSuspects-Prototype-9-VST3-2.2.19-win64.zip">x</a>)"
+			R"(<a href="TheUsualSuspects-Prototype-9-VST3-2.2.20-win64.zip">x</a>)"
+			R"(<a href="TheUsualSuspects-Prototype-9PerformanceTest-2.2.20-win64.zip">x</a>)"
+			R"(<a href="products.json">x</a>)");
+
+		fixture.write("builds/prototype-9/donators/products.json", R"({"schemaVersion":2,"products":[
+			{"slug":"prototype-9","product":"Prototype-9","name":"Prototype 9 of the folder"},
+			{"slug":"","product":"Prototype-9PerformanceTest","name":"Prototype 9 Performance Test","category":"Utility",
+			 "thumbnail":")" + urls().serverBuilds + R"(prototype-9/donators/x.png"},
+			{"slug":"","product":"Prototype-9TestConsole","name":"There is no build of this one"}]})");
+
+		for (const auto team : {false, true})
+		{
+			auto pm = makeManager(team);
+
+			if (!team)
+				pm.setCredentials(Channel::Donators, "prototype-9", {"donator", "secret"});
+
+			std::string error;
+			TEST_ASSERT(pm.refresh(error));
+
+			const auto& catalog = pm.getCatalog();
+			const auto* user = team ? "team" : "donator";
+
+			const auto* program = catalog.findProduct("Prototype-9PerformanceTest");
+			TEST_ASSERT(program);
+			TEST_ASSERT(program->name == "Prototype 9 Performance Test" && program->category == "Utility");
+			TEST_ASSERT(program->slug.empty());
+			TEST_ASSERT(pm.credentialsForThumbnail(*program).user == user);
+
+			const auto* build = catalog.find("Prototype-9PerformanceTest", "Standalone", "2.2.20", "windows", "x86_64");
+			TEST_ASSERT(build && pm.credentialsFor(*build).user == user);
+
+			TEST_ASSERT(!catalog.findProduct("Prototype-9TestConsole"));
+
+			// The plugin itself: one row, named by the team's list where there is one, with the newer
+			// donator build in it.
+			TEST_ASSERT(catalog.getProducts().size() == (team ? 5 : 4));
+			TEST_ASSERT(catalog.findProduct("Prototype-9")->name == (team ? "Prototype 9" : "Prototype 9 of the folder"));
+			TEST_ASSERT(catalog.getVersions("Prototype-9", "VST3", "windows", "x86_64").size() == 2);
+
+			// Of a version that is in both folders, the team keeps getting the internal build.
+			TEST_ASSERT(catalog.getChannel("Prototype-9", "VST3", "2.2.19", "windows", "x86_64") ==
+				(team ? Channel::Internal : Channel::Donators));
+			TEST_ASSERT(catalog.getChannel("Prototype-9", "VST3", "2.2.20", "windows", "x86_64") == Channel::Donators);
+		}
 	}
 
 	// A catalog may arrive compressed, because the request offers to take it that way. What came
@@ -2827,6 +2938,16 @@ namespace
 
 		TEST_ASSERT(rom.replaceWithText("irreplaceable"));
 
+		// Where the ROM cannot be copied to, the plugin stays: removing it would take the ROM along.
+		const auto blocked = data.getChildFile("The Usual Suspects/Thing/roms");
+		TEST_ASSERT(blocked.getParentDirectory().createDirectory().wasOk());
+		TEST_ASSERT(blocked.replaceWithText("a file where the folder would be"));
+
+		TEST_ASSERT(!PluginInstaller::uninstall("Thing", "Thing", PluginFormat::VST3,
+			target.getFullPathName().toStdString(), {}, error));
+		TEST_ASSERT(rom.loadFileAsString() == "irreplaceable");
+		TEST_ASSERT(blocked.deleteFile());
+
 		TEST_ASSERT(PluginInstaller::uninstall("Thing", "Thing", PluginFormat::VST3,
 			target.getFullPathName().toStdString(), {}, error));
 
@@ -2961,6 +3082,26 @@ namespace
 
 		// Nothing was touched.
 		TEST_ASSERT(target.getChildFile("Thing.vst3/Contents/MacOS/Thing").loadFileAsString() == "v1");
+
+		// A ROM that could not be copied out stops it as well, also in a bundle signed again since, whose
+		// seal covers the ROM.
+		{
+			const auto seal = target.getChildFile("Thing.vst3/Contents/_CodeSignature/CodeResources");
+			const auto text = seal.loadFileAsString();
+
+			TEST_ASSERT(seal.replaceWithText(text.replace("<key>files</key><dict>",
+				"<key>files</key><dict><key>MacOS/thing_firmware.bin</key><data>AAAA</data>")));
+			TEST_ASSERT(rom.replaceWithText("a ROM nobody can download again"));
+			TEST_ASSERT(roms.deleteRecursively());
+			TEST_ASSERT(roms.replaceWithText("a file where the folder would be"));
+
+			TEST_ASSERT(!installer.install(asset, {}, target.getFullPathName().toStdString(), {}, error));
+			TEST_ASSERT(error.find("Contents/MacOS/thing_firmware.bin") != std::string::npos);
+			TEST_ASSERT(rom.loadFileAsString() == "a ROM nobody can download again");
+
+			TEST_ASSERT(roms.deleteFile());
+			TEST_ASSERT(seal.replaceWithText(text));
+		}
 
 		// Once the user has taken it out, the update goes through, and the bundle is exactly the build:
 		// not the signature of the one that is gone, not the file the Finder left.
@@ -4921,6 +5062,7 @@ int main()
 		testATeamLoginThatIsTurnedOffIsNotSent();
 		testElevatedCopiesAreCollectedAndRecordedOnlyWhenMade();
 		testEachCopyOfABatchReports();
+		testCopiesThatShareAFileArrive();
 		testOnlyACopyThatNeedsRightsIsCollected();
 		testHttpDatesBecomeSeconds();
 		testARateLimitedRequestWaitsAsLongAsItIsTold();
@@ -4936,6 +5078,7 @@ int main()
 		testRefreshSurvivesAMissingSource();
 		testCredentialsFollowTheOwningProduct();
 		testDonatorCredentialsFollowTheFolder();
+		testADonatorFolderCanNameFurtherPrograms();
 		testEffectBuildsFollowTheirPlugin();
 		testCompressedBodiesAreRead();
 		testDownloadWritesTheFile();

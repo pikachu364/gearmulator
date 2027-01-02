@@ -319,3 +319,14 @@ with `{"name":"x.y.z","released":true}`, then move it to the top (newest first) 
 - 上のコミットが見つからないときは、コミットせずに確認する。
 - コミット文の最後に、使ったモデル名で `Co-Authored-By:` の行を入れる。例: `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`
 - `Claude-Session:` の行は入れない。
+
+## 作者の更新を取り込むときの決まり（pikachu364/gearmulator）
+
+作者（dsp56300/gearmulator）の更新は、作者のページに履歴を残さずに、このフォークの main に取り込む。
+
+- 作者のリポジトリは読むだけにする。push、PR、Issue、コメントはしない。
+- PRの宛先は、必ず pikachu364/gearmulator の main にする。
+- コミット文、PRの題名と説明文、コメントに、作者のPR番号、Issue番号、URL、@名前を書かない。
+- 作業用ブランチで、作者の main をマージする。main には直接書かない。
+- このフォークだけの変更は残す。衝突したら、止めて確認する。
+- Windows と Linux のビルドが成功し、ユーザーの許可をもらってから、「Create a merge commit」でマージする。Squash と Rebase は使わない。
